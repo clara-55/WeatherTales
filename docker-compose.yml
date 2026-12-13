@@ -8,6 +8,7 @@ services:
       MONGO_DB: ${MONGO_DB:-weathertales}
       WATCHFILES_FORCE_POLLING: "true"
       JWT_SECRET: ${JWT_SECRET}
+      TMDB_TOKEN: ${TMDB_TOKEN}
     volumes:
       - ./app:/code/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
