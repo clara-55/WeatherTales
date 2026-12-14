@@ -8,3 +8,4 @@ db = client[MONGO_DB]
 
 async def create_indexes():
     await db.users.create_index("email", unique=True)
+    await db.weather.create_index("region_key", unique=True)
