@@ -1,10 +1,17 @@
 import math
 from datetime import datetime, timezone
 
-from app.clients.http import get_json
+from app.clients.http import ExternalAPIError, get_json
+from app.db.mongo import db
+from app.etl.runs import save_run
 
 GRID_SIZE = 0.25
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+PLACES = [
+    (41.617, 0.62),     #Lleida
+    (41.39, 2.17),      #Barcelona
+    (40.42, -3.70),     #Madrid
+]
 
 def region_key(lat: float, lon: float) -> str:
     """
@@ -29,3 +36,26 @@ async def fetch_weather(lat:float, lon:float) -> dict:
         "weather_code": current["weather_code"],
         "fetched_at": datetime.now(timezone.utc),
     }
+
+async def save_ewather(weather: dict) -> None:
+    """Insert the weather of a cell, or update it if the cell already exists"""
+    await db.weather.update_one(
+        {"region_key": weather["region_key"]},
+        {"$set": weather},
+        upsert=True
+    )
+
+async def run_weather_etl() -> dict:
+    """Refresh the weather of every place and record the execution."""
+    started_at = datetime.now(timezone.utc)
+    read = saved = 0
+    errors = []
+    for lat, lon in PLACES:
+        try:
+            weather = await fetch_weather(lat, lon)
+            read += 1
+            await save_ewather(weather)
+            saved += 1
+        except ExternalAPIError as error:
+            errors.append(str(error))
+    return await save_run("open-meteo", started_at, read, saved, errors)
