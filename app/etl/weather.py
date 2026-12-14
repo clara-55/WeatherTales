@@ -37,9 +37,9 @@ async def fetch_weather(lat:float, lon:float) -> dict:
         "fetched_at": datetime.now(timezone.utc),
     }
 
-async def save_ewather(weather: dict) -> None:
+async def save_weather(weather: dict) -> None:
     """Insert the weather of a cell, or update it if the cell already exists"""
-    await db.weather.update_one(
+    await db.weather_cache.update_one(
         {"region_key": weather["region_key"]},
         {"$set": weather},
         upsert=True
@@ -54,7 +54,7 @@ async def run_weather_etl() -> dict:
         try:
             weather = await fetch_weather(lat, lon)
             read += 1
-            await save_ewather(weather)
+            await save_weather(weather)
             saved += 1
         except ExternalAPIError as error:
             errors.append(str(error))
