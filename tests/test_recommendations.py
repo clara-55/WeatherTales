@@ -1,0 +1,49 @@
+import math
+
+import pytest
+
+from app.etl.books import clean_book, genres_from_subjects
+from app.recommendations.engine import active_weights, popularity_score, rank, weather_fit
+
+
+def test_active_weights_share_the_missing_ones():
+    weights = active_weights(["weather", "popularity"])
+    assert weights == pytest.approx({"weather": 2 / 3, "popularity": 1 / 3})
+    assert sum(weights.values()) == pytest.approx(1)
+
+
+def test_weather_fit_uses_the_best_genre_of_the_mood():
+    # acollidor (rain) -> romantic, misteri, drama
+    assert weather_fit(["drama", "misteri"], "acollidor") == (0.8, "misteri")
+    assert weather_fit(["comedia"], "acollidor") == (0.0, None)
+
+
+def test_popularity_score_is_logarithmic_and_bounded():
+    assert popularity_score(100, 100) == 1
+    assert popularity_score(0, 100) == 0
+    assert popularity_score(10, 100) == pytest.approx(math.log(11) / math.log(101))
+    assert popularity_score(5, 0) == 0
+
+
+def test_rank_puts_weather_fit_before_popularity():
+    books = [
+        {"ol_key": "/works/A", "title": "Popular comedy", "genres": ["comedia"], "edition_count": 5000},
+        {"ol_key": "/works/B", "title": "Rainy romance", "genres": ["romantic"], "edition_count": 10},
+    ]
+    ranked = rank(books, "book", "acollidor", limit=2)
+    assert [b["title"] for b in ranked] == ["Rainy romance", "Popular comedy"]
+    assert "plou" in ranked[0]["why"][0]
+
+
+def test_genres_from_subjects_keeps_the_asked_genre_and_finds_others():
+    subjects = ["Fiction, fantasy, general", "Adventure stories"]
+    assert genres_from_subjects(subjects, "misteri") == ["aventura", "fantasia", "misteri"]
+
+
+def test_clean_book_keeps_only_what_we_need():
+    work = {"key": "/works/OL1W", "title": "Alice", "authors": [{"key": "/a/1", "name": "Lewis Carroll"}],
+            "subject": ["Fantasy"], "edition_count": 3549, "first_publish_year": 1865, "ia": "x"}
+    book = clean_book(work, "fantasia")
+    assert book["authors"] == ["Lewis Carroll"]
+    assert book["genres"] == ["fantasia"]
+    assert "ia" not in book
