@@ -7,6 +7,7 @@ from app.db.mongo import client, create_indexes
 from app.etl.jobs import scheduler, start_scheduler
 from app.etl.router import router as etl_router
 from app.health.router import router as health_router
+from app.weather.router import router as weather_router
 
 
 @asynccontextmanager
@@ -22,3 +23,4 @@ app = FastAPI(title="WeatherTales", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(etl_router)
 app.include_router(health_router)
+app.include_router(weather_router)

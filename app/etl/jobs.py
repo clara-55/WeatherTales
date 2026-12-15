@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.etl.movies import run_movies_etl
-from app.etl.weather import run_weather_etl
+from app.etl.weather import WEATHER_TTL, run_weather_etl
 
 # Source name in the URL -> ETL function
 ETL_JOBS = {
@@ -13,7 +13,7 @@ ETL_JOBS = {
 
 # How often each source is refreshed. /health also uses it to spot stale data.
 ETL_INTERVALS = {
-    "open-meteo": timedelta(minutes=30),  
+    "open-meteo": WEATHER_TTL,
     "tmdb": timedelta(hours=24),          
 }
 
