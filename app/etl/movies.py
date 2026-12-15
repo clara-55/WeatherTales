@@ -1,0 +1,64 @@
+from datetime import datetime, timezone
+
+from app.clients.http import ExternalAPIError, get_json
+from app.core.config import TMDB_TOKEN
+from app.core.genres import TMDB_GENRES
+from app.db.mongo import db
+from app.etl.runs import save_run
+
+DISCOVER_URL = "https://api.themoviedb.org/3/discover/movie"
+PAGES_PER_GENRE = 2
+GENRES_BY_ID = {tmdb_id: genre.value for genre, tmdb_id in TMDB_GENRES.items()}
+
+async def fetch_movies(genre_id: int, page: int) -> list[dict]:
+    """Ask TMDB for one page of the most popular movies of a genre"""
+    params = {
+        "with_genres": genre_id,
+        "page": page,
+        "sort_by": "popularity.desc",
+        "language": "es-ES"
+    }
+    headers = {"Authorization": f"Bearer {TMDB_TOKEN}"}
+    data = await get_json(DISCOVER_URL, params=params, headers=headers)
+    return data["results"]
+
+def clean_movie(movie: dict) -> dict:
+    """Keep only the fields we need and translate the genre to ours."""
+    return {
+        "tmdb_id": movie["id"],
+        "title": movie["title"],
+        "overview": movie.get("overview", ""),
+        "genres": [GENRES_BY_ID[g] for g in movie["genre_ids"] if g in GENRES_BY_ID],
+        "language": movie.get("original_language"),
+        "release_date": movie.get("release_date"),
+        "popularity": movie.get("popularity", 0),
+        "vote_average": movie.get("vote_average", 0),
+        "vote_count": movie.get("vote_count", 0),
+        "poster_path": movie.get("poster_path"),
+        "fetched_at": datetime.now(timezone.utc),
+    }
+
+async def save_movie(movie: dict) -> None:
+    """Insert the movie, or update it if it already exists"""
+    await db.movies.update_one(
+        {"tmdb_id": movie["tmdb_id"]},
+        {"$set": movie},
+        upsert=True
+    )
+
+async def run_movies_etl() -> dict:
+    """Refresh the movies catalogue and record the execution."""
+    started_at = datetime.now(timezone.utc)
+    read = saved = 0
+    errors = []
+    for genre_id in TMDB_GENRES.values():
+        for page in range(1, PAGES_PER_GENRE + 1):
+            try:
+                movies = await fetch_movies(genre_id, page)
+                read += len(movies)
+                for movie in movies:
+                    await save_movie(clean_movie(movie))
+                    saved += 1
+            except ExternalAPIError as error:
+                errors.append(str(error))
+    return await save_run("tmdb", started_at, read, saved, errors)
