@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from app.etl.books import run_books_etl
 from app.etl.movies import run_movies_etl
 from app.etl.weather import WEATHER_TTL, run_weather_etl
 
@@ -9,12 +10,14 @@ from app.etl.weather import WEATHER_TTL, run_weather_etl
 ETL_JOBS = {
     "open-meteo": run_weather_etl,
     "tmdb": run_movies_etl,
+    "open-library": run_books_etl,
 }
 
 # How often each source is refreshed. /health also uses it to spot stale data.
 ETL_INTERVALS = {
     "open-meteo": WEATHER_TTL,
-    "tmdb": timedelta(hours=24),          
+    "tmdb": timedelta(hours=24),
+    "open-library": timedelta(hours=24),  # catalogues change little
 }
 
 # Sources refreshed once right at startup, so there is fresh data from the first minute

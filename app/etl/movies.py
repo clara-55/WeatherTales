@@ -61,4 +61,7 @@ async def run_movies_etl(run_id: str | None = None) -> dict:
                     saved += 1
             except ExternalAPIError as error:
                 errors.append(str(error))
+            except Exception as error:
+                # Same as the books ETL: log the failure instead of losing the whole run
+                errors.append(f"genre {genre_id} page {page}: {type(error).__name__}: {error}")
     return await save_run("tmdb", started_at, read, saved, errors, run_id)

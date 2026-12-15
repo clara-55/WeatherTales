@@ -1,0 +1,87 @@
+import asyncio
+from datetime import datetime, timezone
+
+from app.clients.http import ExternalAPIError, get_json
+from app.core.genres import OPENLIBRARY_SUBJECTS
+from app.db.mongo import db
+from app.etl.runs import save_run
+
+SUBJECT_URL = "https://openlibrary.org/subjects/{subject}.json"
+BOOKS_PER_SUBJECT = 50
+# Open Library asks automated clients to say who they are and to go slowly:
+# we identify ourselves and wait between calls instead of firing them all at once.
+HEADERS = {"User-Agent": "WeatherTales/0.1 (university project)"}
+PAUSE_SECONDS = 1
+GENRE_BY_SUBJECT = {subject: genre.value for genre, subject in OPENLIBRARY_SUBJECTS.items()}
+
+
+async def fetch_books(subject: str) -> list[dict]:
+    """Ask Open Library for the works of one subject."""
+    url = SUBJECT_URL.format(subject=subject)
+    data = await get_json(url, params={"limit": BOOKS_PER_SUBJECT}, headers=HEADERS)
+    return data["works"]
+
+
+def genres_from_subjects(subjects: list[str], asked_genre: str) -> list[str]:
+    """Translate Open Library's free-text subjects into our genres.
+
+    The genre we asked for is always in. Others are added when one of our
+    subjects appears in the work's subject list, e.g. "Fiction, fantasy, general".
+    """
+    found = {asked_genre}
+    text = " | ".join(subjects).lower()
+    for subject, genre in GENRE_BY_SUBJECT.items():
+        if subject.replace("_", " ") in text:
+            found.add(genre)
+    return sorted(found)
+
+
+def clean_book(work: dict, asked_genre: str) -> dict:
+    """Keep only the fields we need."""
+    return {
+        "ol_key": work["key"],
+        "title": work["title"],
+        "authors": [author["name"] for author in work.get("authors", [])],
+        "genres": genres_from_subjects(work.get("subject", []), asked_genre),
+        "first_publish_year": work.get("first_publish_year"),
+        # Open Library gives no votes here: the number of editions is our popularity signal
+        "edition_count": work.get("edition_count", 0),
+        "cover_id": work.get("cover_id"),
+        "fetched_at": datetime.now(timezone.utc),
+    }
+
+
+async def save_book(book: dict) -> None:
+    """Insert the book, or update it if it already exists.
+
+    Genres are added with $addToSet: the same book can come from two subjects
+    (fantasy and adventure) and must keep both, never be stored twice.
+    """
+    genres = book.pop("genres")
+    await db.books.update_one(
+        {"ol_key": book["ol_key"]},
+        {"$set": book, "$addToSet": {"genres": {"$each": genres}}},
+        upsert=True,
+    )
+
+
+async def run_books_etl(run_id: str | None = None) -> dict:
+    """Refresh the books catalogue and record the execution."""
+    started_at = datetime.now(timezone.utc)
+    read = saved = 0
+    errors = []
+    for subject, genre in GENRE_BY_SUBJECT.items():
+        try:
+            works = await fetch_books(subject)
+            read += len(works)
+            for work in works:
+                await save_book(clean_book(work, genre))
+                saved += 1
+        except ExternalAPIError as error:
+            errors.append(str(error))
+        except Exception as error:
+            # A malformed work or a database error must not kill the run before it is logged:
+            # record it, skip this subject and go on with the next one
+            errors.append(f"{subject}: {type(error).__name__}: {error}")
+        await asyncio.sleep(PAUSE_SECONDS)
+    return await save_run("open-library", started_at, read, saved, errors, run_id)
