@@ -10,3 +10,5 @@ async def create_indexes():
     await db.users.create_index("email", unique=True)
     await db.weather_cache.create_index("region_key", unique=True)
     await db.movies.create_index("tmdb_id", unique=True)
+    # /health and the ETL history look for the latest runs of one source
+    await db.etl_runs.create_index([("source", 1), ("finished_at", -1)])

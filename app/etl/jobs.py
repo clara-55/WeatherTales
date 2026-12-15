@@ -1,24 +1,41 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.etl.movies import run_movies_etl
 from app.etl.weather import run_weather_etl
 
-#Source name in the URL -> ETL function
+# Source name in the URL -> ETL function
 ETL_JOBS = {
-    "tmdb": run_movies_etl,
     "open-meteo": run_weather_etl,
+    "tmdb": run_movies_etl,
 }
+
+# How often each source is refreshed. /health also uses it to spot stale data.
+ETL_INTERVALS = {
+    "open-meteo": timedelta(minutes=30),  
+    "tmdb": timedelta(hours=24),          
+}
+
+# Sources refreshed once right at startup, so there is fresh data from the first minute
+RUN_AT_STARTUP = {"open-meteo"}
 
 scheduler = AsyncIOScheduler(timezone="UTC")
 
+
 def start_scheduler() -> None:
-    """Run every ETL peridically in the background"""
-    # Weather changes fast: every 30 min, and once right at startup
-    scheduler.add_job(run_weather_etl, "interval", minutes=30, id="open-meteo", next_run_time=datetime.now(timezone.utc), max_instances=1, coalesce=True)
-    
-    #The movie catalogue changes slowly: once a day
-    scheduler.add_job(run_movies_etl, "interval", hours=24, id="tmdb", max_instances=1, coalesce=True)
-    
+    """Run every ETL periodically in the background."""
+    now = datetime.now(timezone.utc)
+    for source, job in ETL_JOBS.items():
+        # Only pass next_run_time when we want a run now: passing None would add the job paused
+        extra = {"next_run_time": now} if source in RUN_AT_STARTUP else {}
+        scheduler.add_job(
+            job,
+            "interval",
+            seconds=ETL_INTERVALS[source].total_seconds(),
+            id=source,
+            max_instances=1,  # never two runs of the same ETL at once
+            coalesce=True,    # if several runs were missed, do only one
+            **extra,
+        )
     scheduler.start()
