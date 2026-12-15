@@ -46,7 +46,7 @@ async def save_movie(movie: dict) -> None:
         upsert=True
     )
 
-async def run_movies_etl() -> dict:
+async def run_movies_etl(run_id: str | None = None) -> dict:
     """Refresh the movies catalogue and record the execution."""
     started_at = datetime.now(timezone.utc)
     read = saved = 0
@@ -61,4 +61,4 @@ async def run_movies_etl() -> dict:
                     saved += 1
             except ExternalAPIError as error:
                 errors.append(str(error))
-    return await save_run("tmdb", started_at, read, saved, errors)
+    return await save_run("tmdb", started_at, read, saved, errors, run_id)

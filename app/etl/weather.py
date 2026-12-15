@@ -45,7 +45,7 @@ async def save_weather(weather: dict) -> None:
         upsert=True
     )
 
-async def run_weather_etl() -> dict:
+async def run_weather_etl(run_id: str | None = None) -> dict:
     """Refresh the weather of every place and record the execution."""
     started_at = datetime.now(timezone.utc)
     read = saved = 0
@@ -58,4 +58,4 @@ async def run_weather_etl() -> dict:
             saved += 1
         except ExternalAPIError as error:
             errors.append(str(error))
-    return await save_run("open-meteo", started_at, read, saved, errors)
+    return await save_run("open-meteo", started_at, read, saved, errors, run_id)
