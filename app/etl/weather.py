@@ -45,13 +45,14 @@ async def fetch_weather(lat:float, lon:float) -> dict:
         "fetched_at": datetime.now(timezone.utc),
     }
 
-async def save_weather(weather: dict) -> None:
-    """Insert the weather of a cell, or update it if the cell already exists"""
-    await db.weather_cache.update_one(
+async def save_weather(weather: dict) -> bool:
+    """Insert the weather of a cell, or update it if the cell already exists. True when the cell was new."""
+    result = await db.weather_cache.update_one(
         {"region_key": weather["region_key"]},
         {"$set": weather},
         upsert=True
     )
+    return result.upserted_id is not None
 
 def with_age(weather: dict, cache: str, now: datetime) -> dict:
     """Add to a weather reading where it came from and how old it is."""
@@ -86,14 +87,14 @@ async def get_weather(lat: float, lon: float) -> dict:
 async def run_weather_etl(run_id: str | None = None) -> dict:
     """Refresh the weather of every place and record the execution."""
     started_at = datetime.now(timezone.utc)
-    read = saved = 0
+    read = saved = inserted = 0
     errors = []
     for lat, lon in PLACES:
         try:
             weather = await fetch_weather(lat, lon)
             read += 1
-            await save_weather(weather)
+            inserted += await save_weather(weather)
             saved += 1
         except ExternalAPIError as error:
             errors.append(str(error))
-    return await save_run("open-meteo", started_at, read, saved, errors, run_id)
+    return await save_run("open-meteo", started_at, read, saved, errors, run_id, inserted)

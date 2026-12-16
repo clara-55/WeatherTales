@@ -24,6 +24,10 @@ MOOD_TEXT = {
     "intens": "hi ha tempesta",
 }
 
+# Where the pictures of each catalogue live: we store only the id, the image stays on their servers
+TMDB_POSTER_URL = "https://image.tmdb.org/t/p/w342{}"
+OPENLIBRARY_COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
+
 # Field that measures popularity in each catalogue
 POPULARITY_FIELD = {"movie": "popularity", "book": "edition_count"}
 
@@ -94,6 +98,7 @@ def public_fields(item: dict, kind: str) -> dict:
             "authors": item.get("authors", []),
             "year": item.get("first_publish_year"),
             "genres": item.get("genres", []),
+            "image": OPENLIBRARY_COVER_URL.format(item["cover_id"]) if item.get("cover_id") else None,
         }
     return {
         "type": "movie",
@@ -101,4 +106,6 @@ def public_fields(item: dict, kind: str) -> dict:
         "title": item["title"],
         "release_date": item.get("release_date"),
         "genres": item.get("genres", []),
+        "rating": item.get("vote_average"),
+        "image": TMDB_POSTER_URL.format(item["poster_path"]) if item.get("poster_path") else None,
     }

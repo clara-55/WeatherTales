@@ -51,31 +51,32 @@ def clean_book(work: dict, asked_genre: str) -> dict:
     }
 
 
-async def save_book(book: dict) -> None:
-    """Insert the book, or update it if it already exists.
+async def save_book(book: dict) -> bool:
+    """Insert the book, or update it if it already exists. True when it was new.
 
     Genres are added with $addToSet: the same book can come from two subjects
     (fantasy and adventure) and must keep both, never be stored twice.
     """
     genres = book.pop("genres")
-    await db.books.update_one(
+    result = await db.books.update_one(
         {"ol_key": book["ol_key"]},
         {"$set": book, "$addToSet": {"genres": {"$each": genres}}},
         upsert=True,
     )
+    return result.upserted_id is not None
 
 
 async def run_books_etl(run_id: str | None = None) -> dict:
     """Refresh the books catalogue and record the execution."""
     started_at = datetime.now(timezone.utc)
-    read = saved = 0
+    read = saved = inserted = 0
     errors = []
     for subject, genre in GENRE_BY_SUBJECT.items():
         try:
             works = await fetch_books(subject)
             read += len(works)
             for work in works:
-                await save_book(clean_book(work, genre))
+                inserted += await save_book(clean_book(work, genre))
                 saved += 1
         except ExternalAPIError as error:
             errors.append(str(error))
@@ -84,4 +85,4 @@ async def run_books_etl(run_id: str | None = None) -> dict:
             # record it, skip this subject and go on with the next one
             errors.append(f"{subject}: {type(error).__name__}: {error}")
         await asyncio.sleep(PAUSE_SECONDS)
-    return await save_run("open-library", started_at, read, saved, errors, run_id)
+    return await save_run("open-library", started_at, read, saved, errors, run_id, inserted)
