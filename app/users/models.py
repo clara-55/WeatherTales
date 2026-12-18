@@ -48,6 +48,12 @@ class UserAdminUpdate(UserUpdate):
     """Només un admin pot canviar el rol."""
     role: Role | None = None
 
+class RoleUpdate(BaseModel):
+    """Només porta el rol. Cap altre camp."""
+    model_config = ConfigDict(extra="forbid")
+
+    role: Role
+
 
 class UserOut(BaseModel):
     """El que retorna l'API: mai la contrasenya ni el hash."""
