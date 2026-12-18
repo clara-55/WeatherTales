@@ -16,6 +16,7 @@ from app.core.middleware import request_logging_middleware
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import CORS_ORIGINS
 from app.me.router import router as me_router
+from app.analytics.router import router as analytics_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -46,4 +47,5 @@ app.add_middleware(
 )
 
 app.include_router(me_router)
+app.include_router(analytics_router)
 

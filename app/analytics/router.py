@@ -1,0 +1,215 @@
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.auth.dependencies import require_admin
+from app.core.genres import MOOD_GENRES, WEATHER_MOODS, mood_for_weather
+from app.db.mongo import db
+
+router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+
+def _validate_date_range(from_dt: datetime | None, to_dt: datetime | None) -> None:
+    if from_dt and to_dt and from_dt > to_dt:
+        raise HTTPException(400, "'from' no pot ser posterior a 'to'")
+
+
+@router.get("/map")
+async def analytics_map(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """Resum per regió a partir de weather_cache (i precàlcul si existeix)."""
+    docs = (
+        await db.weather_cache.find({}, {"_id": 0})
+        .sort("fetched_at", -1)
+        .skip(skip)
+        .limit(limit)
+        .to_list(None)
+    )
+    movie_count = await db.movies.count_documents({})
+    book_count = await db.books.count_documents({})
+
+    regions = []
+    for doc in docs:
+        code = doc.get("weather_code", 0)
+        mood = mood_for_weather(code)
+        regions.append(
+            {
+                "region_key": doc.get("region_key"),
+                "temperature": doc.get("temperature"),
+                "weather_code": code,
+                "mood": mood,
+                "suggested_genres": [g.value for g in MOOD_GENRES[mood]],
+                "fetched_at": doc.get("fetched_at"),
+            }
+        )
+
+    missing_sources = []
+    if not regions:
+        missing_sources.append("weather_cache")
+    if movie_count == 0:
+        missing_sources.append("movies")
+    if book_count == 0:
+        missing_sources.append("books")
+
+    return {
+        "count": len(regions),
+        "skip": skip,
+        "limit": limit,
+        "regions": regions,
+        "catalogue_totals": {"movies": movie_count, "books": book_count},
+        "incomplete_data": bool(missing_sources),
+        "missing_sources": missing_sources,
+    }
+
+
+@router.get("/genre-by-weather")
+async def genre_by_weather(
+    from_dt: datetime | None = Query(None, alias="from"),
+    to_dt: datetime | None = Query(None, alias="to"),
+):
+    """Creua estats d'ànim del temps amb gèneres i recompte de catàleg."""
+    _validate_date_range(from_dt, to_dt)
+
+    date_filter = {}
+    if from_dt or to_dt:
+        date_filter["fetched_at"] = {}
+        if from_dt:
+            date_filter["fetched_at"]["$gte"] = from_dt
+        if to_dt:
+            date_filter["fetched_at"]["$lte"] = to_dt
+
+    weather_docs = await db.weather_cache.find(date_filter, {"_id": 0}).to_list(None)
+    mood_counts = {mood: 0 for mood in WEATHER_MOODS}
+    for doc in weather_docs:
+        mood = mood_for_weather(doc.get("weather_code", 0))
+        mood_counts[mood] = mood_counts.get(mood, 0) + 1
+
+    movies = await db.movies.find({}, {"_id": 0, "genres": 1}).to_list(None)
+    books = await db.books.find({}, {"_id": 0, "genres": 1}).to_list(None)
+
+    breakdown = []
+    for mood, genres in MOOD_GENRES.items():
+        genre_names = [g.value for g in genres]
+        matching_movies = sum(
+            1 for m in movies if any(g in m.get("genres", []) for g in genre_names)
+        )
+        matching_books = sum(
+            1 for b in books if any(g in b.get("genres", []) for g in genre_names)
+        )
+        breakdown.append(
+            {
+                "mood": mood,
+                "observed_regions": mood_counts.get(mood, 0),
+                "genres": genre_names,
+                "matching_movies": matching_movies,
+                "matching_books": matching_books,
+            }
+        )
+
+    return {
+        "from": from_dt,
+        "to": to_dt,
+        "items": breakdown,
+        "incomplete_data": len(weather_docs) == 0,
+        "notes": (
+            ["Sense lectures meteorològiques en el rang demanat"]
+            if not weather_docs
+            else []
+        ),
+    }
+
+
+@router.get("/holidays/upcoming")
+async def upcoming_holidays(country: str = Query("ES", min_length=2, max_length=2)):
+    """Festius propers creuats amb el catàleg (avisa si falta la font de festius)."""
+    country_code = country.upper()
+    has_holidays_col = "holidays" in await db.list_collection_names()
+    holidays = []
+    if has_holidays_col:
+        now = datetime.now(timezone.utc)
+        holidays = (
+            await db.holidays.find({"country": country_code, "date": {"$gte": now}}, {"_id": 0})
+            .sort("date", 1)
+            .limit(20)
+            .to_list(None)
+        )
+
+    return {
+        "country": country_code,
+        "holidays": holidays,
+        "incomplete_data": not has_holidays_col or len(holidays) == 0,
+        "missing_sources": [] if has_holidays_col else ["holidays"],
+    }
+
+
+@router.get("/weather/trends")
+async def weather_trends(
+    region_key: str | None = Query(None),
+    from_dt: datetime | None = Query(None, alias="from"),
+    to_dt: datetime | None = Query(None, alias="to"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """Tendències d'estats d'ànim i temperatures a partir de les lectures guardades."""
+    _validate_date_range(from_dt, to_dt)
+
+    query: dict = {}
+    if region_key:
+        query["region_key"] = region_key
+    if from_dt or to_dt:
+        query["fetched_at"] = {}
+        if from_dt:
+            query["fetched_at"]["$gte"] = from_dt
+        if to_dt:
+            query["fetched_at"]["$lte"] = to_dt
+
+    total = await db.weather_cache.count_documents(query)
+    docs = (
+        await db.weather_cache.find(query, {"_id": 0})
+        .sort("fetched_at", -1)
+        .skip(skip)
+        .limit(limit)
+        .to_list(None)
+    )
+
+    series = [
+        {
+            "region_key": d.get("region_key"),
+            "temperature": d.get("temperature"),
+            "weather_code": d.get("weather_code"),
+            "mood": mood_for_weather(d.get("weather_code", 0)),
+            "fetched_at": d.get("fetched_at"),
+        }
+        for d in docs
+    ]
+
+    return {
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+        "series": series,
+        "incomplete_data": total == 0,
+    }
+
+
+@router.get("/usage")
+async def analytics_usage(
+    limit: int = Query(20, ge=1, le=100),
+    _admin: dict = Depends(require_admin),
+):
+    """Estadístiques d'ETL i d'ús (només admin)."""
+    runs = (
+        await db.etl_runs.find({}, {"_id": 0})
+        .sort("finished_at", -1)
+        .limit(limit)
+        .to_list(None)
+    )
+    has_stats = "request_stats" in await db.list_collection_names()
+    return {
+        "etl_runs": runs,
+        "request_stats_available": has_stats,
+        "incomplete_data": not has_stats,
+        "missing_sources": [] if has_stats else ["request_stats"],
+    }
