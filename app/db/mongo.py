@@ -16,3 +16,7 @@ async def create_indexes():
     await db.books.create_index("genres")
     # /health and the ETL history look for the latest runs of one source
     await db.etl_runs.create_index([("source", 1), ("finished_at", -1)])
+    await db.user_feedback.create_index(
+        [("user_id", 1), ("item_id", 1), ("action", 1)],
+        unique=True,
+    )
