@@ -14,6 +14,7 @@ async def create_indexes():
     # /recommendations filters the catalogues by genre
     await db.movies.create_index("genres")
     await db.books.create_index("genres")
+    await db.holidays.create_index([("country", 1), ("date", 1), ("name", 1)], unique=True)
     # /health and the ETL history look for the latest runs of one source
     await db.etl_runs.create_index([("source", 1), ("finished_at", -1)])
     await db.user_feedback.create_index(

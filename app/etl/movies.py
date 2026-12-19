@@ -38,18 +38,20 @@ def clean_movie(movie: dict) -> dict:
         "fetched_at": datetime.now(timezone.utc),
     }
 
-async def save_movie(movie: dict) -> None:
-    """Insert the movie, or update it if it already exists"""
-    await db.movies.update_one(
+async def save_movie(movie: dict) -> bool:
+    """Insert the movie, or update it if it already exists. True when it was new."""
+    result = await db.movies.update_one(
         {"tmdb_id": movie["tmdb_id"]},
         {"$set": movie},
         upsert=True
     )
+    # Mongo only gives an upserted_id when the upsert inserted a new document
+    return result.upserted_id is not None
 
 async def run_movies_etl(run_id: str | None = None) -> dict:
     """Refresh the movies catalogue and record the execution."""
     started_at = datetime.now(timezone.utc)
-    read = saved = 0
+    read = saved = inserted = 0
     errors = []
     for genre_id in TMDB_GENRES.values():
         for page in range(1, PAGES_PER_GENRE + 1):
@@ -57,11 +59,11 @@ async def run_movies_etl(run_id: str | None = None) -> dict:
                 movies = await fetch_movies(genre_id, page)
                 read += len(movies)
                 for movie in movies:
-                    await save_movie(clean_movie(movie))
+                    inserted += await save_movie(clean_movie(movie))
                     saved += 1
             except ExternalAPIError as error:
                 errors.append(str(error))
             except Exception as error:
                 # Same as the books ETL: log the failure instead of losing the whole run
                 errors.append(f"genre {genre_id} page {page}: {type(error).__name__}: {error}")
-    return await save_run("tmdb", started_at, read, saved, errors, run_id)
+    return await save_run("tmdb", started_at, read, saved, errors, run_id, inserted)

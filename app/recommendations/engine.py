@@ -1,9 +1,10 @@
-"""Recommendation engine, v1: weather + popularity.
+"""Recommendation engine: weather + popularity + the user's tastes.
 
 score = w1·weather + w2·culture + w3·popularity + w4·taste
 
-v1 has no culture (holidays) and no user tastes yet. Their weights are not lost:
-they are shared among the factors we do have, so the score stays between 0 and 1.
+Some factors can be missing: culture (holidays) is not built yet, and taste needs a
+user we know something about. Their weights are not lost: they are shared among the
+factors we do have, so the score stays between 0 and 1.
 """
 import math
 
@@ -13,6 +14,9 @@ WEIGHTS = {"weather": 0.4, "culture": 0.2, "popularity": 0.2, "taste": 0.2}
 
 # A mood lists its genres from best to worst fit: the first one fits best
 MOOD_FIT = [1.0, 0.8, 0.6]
+
+# Preference of a genre the user never chose nor reacted to
+UNKNOWN_TASTE = 0.25
 
 # Short words for the "why" of each recommendation
 MOOD_TEXT = {
@@ -24,8 +28,17 @@ MOOD_TEXT = {
     "intens": "hi ha tempesta",
 }
 
+# Where the pictures of each catalogue live: we store only the id, the image stays on their servers
+TMDB_POSTER_URL = "https://image.tmdb.org/t/p/w342{}"
+OPENLIBRARY_COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
+
 # Field that measures popularity in each catalogue
 POPULARITY_FIELD = {"movie": "popularity", "book": "edition_count"}
+
+
+def active_factors(taste: dict[str, float] | None) -> list[str]:
+    """Factors we can compute for this request: taste only counts when we know the user's."""
+    return ["weather", "popularity"] + (["taste"] if taste else [])
 
 
 def active_weights(factors: list[str]) -> dict[str, float]:
@@ -54,9 +67,25 @@ def popularity_score(value: float, max_value: float) -> float:
     return math.log1p(value) / math.log1p(max_value)
 
 
-def rank(items: list[dict], kind: str, mood: str, limit: int, asked_genre: str | None = None) -> list[dict]:
-    """Score every candidate and return the best ones with the reasons behind each score."""
-    weights = active_weights(["weather", "popularity"])
+def taste_score(item_genres: list[str], taste: dict[str, float]) -> float:
+    """Mean preference of the item's genres (0-1). 0.5 is neutral: nothing known."""
+    if not item_genres:
+        return 0.5
+    return sum(taste.get(genre, 0.5) for genre in item_genres) / len(item_genres)
+
+
+def item_id(item: dict, kind: str) -> str:
+    """Id as text, the way user_feedback stores it (TMDB ids are numbers in our catalogue)."""
+    return str(item["ol_key"] if kind == "book" else item["tmdb_id"])
+
+
+def rank(items: list[dict], kind: str, mood: str, limit: int, asked_genre: str | None = None,
+         taste: dict[str, float] | None = None, wanted: set[str] = frozenset()) -> list[dict]:
+    """Score every candidate and return the best ones with the reasons behind each score.
+
+    taste = the user's preference per genre; wanted = ids in their want-to-read list.
+    """
+    weights = active_weights(active_factors(taste))
     field = POPULARITY_FIELD[kind]
     max_popularity = max((item.get(field, 0) for item in items), default=0)
 
@@ -65,12 +94,20 @@ def rank(items: list[dict], kind: str, mood: str, limit: int, asked_genre: str |
         fit, fit_genre = weather_fit(item.get("genres", []), mood)
         popularity = popularity_score(item.get(field, 0), max_popularity)
         score = weights["weather"] * fit + weights["popularity"] * popularity
+        if taste:
+            score += weights["taste"] * taste_score(item.get("genres", []), taste)
 
         why = []
         if asked_genre:
             why.append(f"has demanat {asked_genre}")
         if fit_genre:
             why.append(f"{MOOD_TEXT[mood]}: el gènere {fit_genre} hi encaixa")
+        if taste:
+            liked = [genre for genre in item.get("genres", []) if taste.get(genre, 0) > UNKNOWN_TASTE]
+            if liked:
+                why.append(f"t'agrada: {', '.join(liked)}")
+        if item_id(item, kind) in wanted:
+            why.append("és a la teva llista de pendents")
         why.append(popularity_reason(item, kind))
         scored.append({**public_fields(item, kind), "score": round(score, 3), "why": why})
 
@@ -94,6 +131,7 @@ def public_fields(item: dict, kind: str) -> dict:
             "authors": item.get("authors", []),
             "year": item.get("first_publish_year"),
             "genres": item.get("genres", []),
+            "image": OPENLIBRARY_COVER_URL.format(item["cover_id"]) if item.get("cover_id") else None,
         }
     return {
         "type": "movie",
@@ -101,4 +139,6 @@ def public_fields(item: dict, kind: str) -> dict:
         "title": item["title"],
         "release_date": item.get("release_date"),
         "genres": item.get("genres", []),
+        "rating": item.get("vote_average"),
+        "image": TMDB_POSTER_URL.format(item["poster_path"]) if item.get("poster_path") else None,
     }

@@ -3,7 +3,7 @@ import math
 import pytest
 
 from app.etl.books import clean_book, genres_from_subjects
-from app.recommendations.engine import active_weights, popularity_score, rank, weather_fit
+from app.recommendations.engine import active_weights, popularity_score, rank, taste_score, weather_fit
 
 
 def test_active_weights_share_the_missing_ones():
@@ -47,3 +47,22 @@ def test_clean_book_keeps_only_what_we_need():
     assert book["authors"] == ["Lewis Carroll"]
     assert book["genres"] == ["fantasia"]
     assert "ia" not in book
+
+
+def test_taste_score_is_the_mean_of_the_item_genres():
+    taste = {"fantasia": 0.9, "misteri": 0.1}
+    assert taste_score(["fantasia", "misteri"], taste) == pytest.approx(0.5)
+    assert taste_score([], taste) == 0.5
+
+
+def test_rank_uses_the_tastes_of_the_user():
+    # Same weather fit (none) and same popularity: only the tastes can decide
+    movies = [
+        {"tmdb_id": 1, "title": "Horror", "genres": ["terror"], "popularity": 10},
+        {"tmdb_id": 2, "title": "Comedy", "genres": ["comedia"], "popularity": 10},
+    ]
+    taste = {"terror": 0.2, "comedia": 0.9}
+    ranked = rank(movies, "movie", "acollidor", limit=2, taste=taste, wanted={"2"})
+    assert [m["title"] for m in ranked] == ["Comedy", "Horror"]
+    assert "t'agrada: comedia" in ranked[0]["why"]
+    assert "és a la teva llista de pendents" in ranked[0]["why"]

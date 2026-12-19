@@ -31,6 +31,9 @@ def summarize_run(run: dict | None) -> dict | None:
         "finished_at": run["finished_at"],
         "read": run["read"],
         "saved": run["saved"],
+        # older runs were stored before we counted new vs updated documents
+        "inserted": run.get("inserted"),
+        "updated": run.get("updated"),
         "errors": run["errors"],
     }
 
