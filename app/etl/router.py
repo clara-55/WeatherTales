@@ -14,6 +14,7 @@ SOURCE_COLLECTIONS = {
     "open-meteo": "weather_cache",
     "tmdb": "movies",
     "open-library": "books",
+    "nager-date": "holidays",
 }
 
 
