@@ -1,4 +1,6 @@
 """ Places of the world map: the only list of cities, countries and regions we follow."""
+import math
+
 from typing import NamedTuple
 
 class Place(NamedTuple):
@@ -60,3 +62,18 @@ PLACES = [
 
 # Every country once, in a fixed order
 COUNTRIES = sorted({place.country for place in PLACES})
+
+# Further than this from all our cities, we do not guess the country or the region
+MAX_DISTANCE_KM = 150
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distance between two points over the surface of the Earth (haversine formula)."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    a = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * 6371 * math.asin(math.sqrt(a))
+
+
+def nearest_place(lat: float, lon: float) -> Place | None:
+    """Our closest city to a point, or None when they are all too far."""
+    place = min(PLACES, key=lambda p: distance_km(lat, lon, p.lat, p.lon))
+    return place if distance_km(lat, lon, place.lat, place.lon) <= MAX_DISTANCE_KM else None
