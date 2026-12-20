@@ -21,6 +21,7 @@ def test_countries_are_not_repeated():
 
 
 def test_clean_weather_keeps_the_cell_and_the_reading():
-    weather = clean_weather(41.617, 0.62, {"temperature_2m": 8.5, "weather_code": 45})
+    weather = clean_weather(41.617, 0.62, {"time": "2026-12-20T10:15", "temperature_2m": 8.5, "weather_code": 45})
     assert weather["region_key"] == "41.50_0.50"
     assert (weather["temperature"], weather["weather_code"]) == (8.5, 45)
+    assert weather["observed_at"].isoformat() == "2026-12-20T10:15:00+00:00"

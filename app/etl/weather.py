@@ -33,6 +33,8 @@ def clean_weather(lat: float, lon: float, current: dict) -> dict:
         "region_key": region_key(lat, lon),
         "temperature": current["temperature_2m"],
         "weather_code": current["weather_code"],
+        # When Open-Meteo measured it (every 15 min, in UTC), not when we asked
+        "observed_at": datetime.fromisoformat(current["time"]).replace(tzinfo=timezone.utc),
         "fetched_at": datetime.now(timezone.utc),
     }
 
@@ -60,7 +62,16 @@ async def fetch_places_weather(places: list[Place]) -> list[dict]:
     ]
 
 async def save_weather(weather: dict) -> bool:
-    """Insert the weather of a cell, or update it if the cell already exists. True when the cell was new."""
+    """Store a reading: the cache keeps only the last one of each cell, the history keeps them all.
+
+    True when the cell was new in the cache.
+    """
+    # The key is the cell and the time of the measure, so reading the same data twice adds nothing
+    await db.weather_obs.update_one(
+        {"region_key": weather["region_key"], "observed_at": weather["observed_at"]},
+        {"$set": weather},
+        upsert=True,
+    )
     result = await db.weather_cache.update_one(
         {"region_key": weather["region_key"]},
         {"$set": weather},
