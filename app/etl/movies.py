@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from app.clients.http import ExternalAPIError, get_json
 from app.core.config import TMDB_TOKEN
+from app.core.culture import THEMES
 from app.core.genres import TMDB_GENRES
 from app.db.mongo import db
 from app.etl.runs import save_run
@@ -10,10 +11,10 @@ DISCOVER_URL = "https://api.themoviedb.org/3/discover/movie"
 PAGES_PER_GENRE = 2
 GENRES_BY_ID = {tmdb_id: genre.value for genre, tmdb_id in TMDB_GENRES.items()}
 
-async def fetch_movies(genre_id: int, page: int) -> list[dict]:
-    """Ask TMDB for one page of the most popular movies of a genre"""
+async def fetch_movies(filters: dict, page: int) -> list[dict]:
+    """Ask TMDB for one page of the most popular movies that match the filters"""
     params = {
-        "with_genres": genre_id,
+        **filters,
         "page": page,
         "sort_by": "popularity.desc",
         "language": "es-ES"
@@ -38,11 +39,14 @@ def clean_movie(movie: dict) -> dict:
         "fetched_at": datetime.now(timezone.utc),
     }
 
-async def save_movie(movie: dict) -> bool:
+async def save_movie(movie: dict, theme: str | None = None) -> bool:
     """Insert the movie, or update it if it already exists. True when it was new."""
+    update = {"$set": movie}
+    if theme:
+        update["$addToSet"] = {"themes": theme}
     result = await db.movies.update_one(
         {"tmdb_id": movie["tmdb_id"]},
-        {"$set": movie},
+        update,
         upsert=True
     )
     # Mongo only gives an upserted_id when the upsert inserted a new document
@@ -53,17 +57,20 @@ async def run_movies_etl(run_id: str | None = None) -> dict:
     started_at = datetime.now(timezone.utc)
     read = saved = inserted = 0
     errors = []
-    for genre_id in TMDB_GENRES.values():
+     # One search per genre, plus one per holiday theme
+    searches = [({"with_genres": genre_id}, None) for genre_id in TMDB_GENRES.values()]
+    searches += [({"with_keywords": theme.tmdb_keyword}, name) for name, theme in THEMES.items()]
+    for filters, theme in searches:
         for page in range(1, PAGES_PER_GENRE + 1):
             try:
-                movies = await fetch_movies(genre_id, page)
+                movies = await fetch_movies(filters, page)
                 read += len(movies)
                 for movie in movies:
-                    inserted += await save_movie(clean_movie(movie))
+                    inserted += await save_movie(clean_movie(movie), theme)
                     saved += 1
             except ExternalAPIError as error:
                 errors.append(str(error))
             except Exception as error:
                 # Same as the books ETL: log the failure instead of losing the whole run
-                errors.append(f"genre {genre_id} page {page}: {type(error).__name__}: {error}")
+                errors.append(f"genre {filters} page {page}: {type(error).__name__}: {error}")
     return await save_run("tmdb", started_at, read, saved, errors, run_id, inserted)

@@ -1,17 +1,12 @@
 from datetime import datetime, timezone
 
 from app.clients.http import ExternalAPIError, get_json
+from app.core.places import COUNTRIES
 from app.db.mongo import db
 from app.etl.runs import save_run   
 
 HOLIDAYS_URL = "https://date.nager.at/api/v3/PublicHolidays/{year}/{country}"
-COUNTRIES = [
-    "ES", "FR", "PT", "IT", "DE", "GB",     # Europe
-    "US", "CA", "MX", "BR", "AR", "CO",     # America
-    "ZA", "EG", "MA", "NG", "KE",           # Africa
-    "CN", "JP", "KR", "ID", "TR",           # Asia
-    "AU", "NZ",                             # Oceania
-]
+
 
 async def fetch_holidays(country: str, year: int) -> list[dict]:
     """Ask Nager.Date for the public holidays of a country in a year"""

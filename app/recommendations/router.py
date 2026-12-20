@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -5,7 +6,9 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 from app.auth.dependencies import bearer, get_current_user
 from app.clients.http import ExternalAPIError
+from app.core.culture import kind_of_holiday
 from app.core.genres import Genre, mood_for_weather
+from app.core.places import nearest_place
 from app.db.mongo import db
 from app.etl.weather import get_weather
 from app.me.router import compute_taste_profile
@@ -26,6 +29,10 @@ CATALOGUES = {
     "movie": ("movies", "tmdb"),
 }
 EMPTY_TEXT = {"book": "llibres", "movie": "pel·lícules"}
+
+
+# A holiday counts from a week before
+HOLIDAY_WINDOW = timedelta(days=7)
 
 
 async def get_optional_user(
@@ -49,6 +56,20 @@ async def user_tastes(user: dict | None) -> tuple[dict | None, dict[tuple[str, s
         return None, marked
     # taste_profile is saved on each feedback: someone who only chose genres at sign-up has none yet
     return user.get("taste_profile") or compute_taste_profile(chosen, docs), marked
+
+
+async def upcoming_holiday(lat: float, lon: float) -> dict | None:
+    """The first holiday from today to a week ahead where the user is, or None."""
+    place = nearest_place(lat, lon)
+    if place is None:
+        return None
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    query = {
+        "country": place.country,
+        "regions": {"$in": [place.region, []]},  # the region's own ones and the national ones
+        "date": {"$gte": today, "$lte": today + HOLIDAY_WINDOW},
+    }
+    return await db.holidays.find_one(query, {"_id": 0}, sort=[("date", 1)])
 
 
 async def catalogue_updated_at(source: str):
@@ -84,6 +105,8 @@ async def recommendations(
     asked = genre.value if genre else None
 
     taste, marked = await user_tastes(user)
+    holiday = await upcoming_holiday(lat, lon)
+    theme = kind_of_holiday(holiday["name"]).theme if holiday else None
 
     results, catalogues, notes = {}, {}, []
     for kind in kinds:
@@ -92,7 +115,11 @@ async def recommendations(
         read = marked.get((kind, "read"), set())
         candidates = [item for item in items if item_id(item, kind) not in read]
         wanted = marked.get((kind, "want_to_read"), set())
-        results[f"{kind}s"] = rank(candidates, kind, mood, limit, asked, taste, wanted)
+        # Rank everything once: the best ones, and apart the best ones about the holiday
+        ranked = rank(candidates, kind, mood, len(candidates), asked, taste, wanted, holiday)
+        results[f"{kind}s"] = ranked[:limit]
+        if theme:
+            results[f"holiday_{kind}s"] = [item for item in ranked if theme in item["themes"]][:limit]
         catalogues[source] = await catalogue_updated_at(source)
         if not items:
             what = f"{EMPTY_TEXT[kind]} de {asked}" if asked else EMPTY_TEXT[kind]
@@ -101,10 +128,11 @@ async def recommendations(
             notes.append(f"Ja has marcat com a llegit o vist tot el que tenim: {EMPTY_TEXT[kind]}")
 
     if taste is None:
-        notes.append("Encara no coneixem els teus gustos: només comptem el temps i la popularitat")
+        notes.append("Encara no coneixem els teus gustos: no compten a la puntuació")
     return {
         "weather": {**weather, "mood": mood},
-        "weights": active_weights(active_factors(taste)),
+        "holiday": holiday,
+        "weights": active_weights(active_factors(taste, holiday)),
         "catalogue_updated_at": catalogues,
         "notes": notes,
         **results,

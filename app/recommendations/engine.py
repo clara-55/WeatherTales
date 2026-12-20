@@ -2,18 +2,22 @@
 
 score = w1·weather + w2·culture + w3·popularity + w4·taste
 
-Some factors can be missing: culture (holidays) is not built yet, and taste needs a
+Some factors to explain: culture needs a holiday close in time, and taste needs a
 user we know something about. Their weights are not lost: they are shared among the
 factors we do have, so the score stays between 0 and 1.
 """
 import math
 
-from app.core.genres import MOOD_GENRES
+from app.core.culture import HolidayKind, kind_of_holiday
+from app.core.genres import MOOD_GENRES, Genre
 
 WEIGHTS = {"weather": 0.4, "culture": 0.2, "popularity": 0.2, "taste": 0.2}
 
-# A mood lists its genres from best to worst fit: the first one fits best
-MOOD_FIT = [1.0, 0.8, 0.6]
+# Moods and holidays list their genres from best to worst fit: the first one fits best
+GENRE_FIT = [1.0, 0.8, 0.6]
+
+# A work that only shares a genre with the holiday is worth half of one about the holiday itself
+HOLIDAY_GENRE_FACTOR = 0.5
 
 # Preference of a genre the user never chose nor reacted to
 UNKNOWN_TASTE = 0.25
@@ -36,10 +40,11 @@ OPENLIBRARY_COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
 POPULARITY_FIELD = {"movie": "popularity", "book": "edition_count"}
 
 
-def active_factors(taste: dict[str, float] | None) -> list[str]:
-    """Factors we can compute for this request: taste only counts when we know the user's."""
-    return ["weather", "popularity"] + (["taste"] if taste else [])
-
+def active_factors(taste: dict[str, float] | None, holiday: dict | None = None) -> list[str]:
+    """Factors we can compute for this request."""
+    return (["weather", "popularity"]
+            + (["culture"] if holiday else [])
+            + (["taste"] if taste else []))
 
 def active_weights(factors: list[str]) -> dict[str, float]:
     """Weights of the factors we can compute, scaled up so they add up to 1."""
@@ -47,14 +52,26 @@ def active_weights(factors: list[str]) -> dict[str, float]:
     return {f: WEIGHTS[f] / total for f in factors}
 
 
-def weather_fit(item_genres: list[str], mood: str) -> tuple[float, str | None]:
-    """How well an item fits the weather (0-1) and the genre that gave that fit."""
+def genre_fit(item_genres: list[str], genres: list[Genre]) -> tuple[float, str | None]:
+    """How well an item fits an ordered list of genres (0-1) and the genre that gave that fit."""
     best, best_genre = 0.0, None
-    for position, genre in enumerate(MOOD_GENRES[mood]):
-        if genre.value in item_genres and MOOD_FIT[position] > best:
-            best, best_genre = MOOD_FIT[position], genre.value
+    for position, genre in enumerate(genres):
+        if genre.value in item_genres and GENRE_FIT[position] > best:
+            best, best_genre = GENRE_FIT[position], genre.value
     return best, best_genre
 
+
+def weather_fit(item_genres: list[str], mood: str) -> tuple[float, str | None]:
+    """How well an item fits the weather (0-1) and the genre that gave that fit."""
+    return genre_fit(item_genres, MOOD_GENRES[mood])
+
+
+def culture_fit(item: dict, kind: HolidayKind) -> tuple[float, str | None]:
+    """How well an item fits a holiday (0-1) and the reason."""
+    if kind.theme and kind.theme in item.get("themes", []):
+        return 1.0, f"és de temàtica {kind.theme}"
+    fit, genre = genre_fit(item.get("genres", []), kind.genres)
+    return fit * HOLIDAY_GENRE_FACTOR, f"el gènere {genre} hi encaixa" if genre else None
 
 def popularity_score(value: float, max_value: float) -> float:
     """Popularity between 0 and 1, on a log scale.
@@ -80,14 +97,16 @@ def item_id(item: dict, kind: str) -> str:
 
 
 def rank(items: list[dict], kind: str, mood: str, limit: int, asked_genre: str | None = None,
-         taste: dict[str, float] | None = None, wanted: set[str] = frozenset()) -> list[dict]:
+         taste: dict[str, float] | None = None, wanted: set[str] = frozenset(),
+         holiday: dict | None = None) -> list[dict]:
     """Score every candidate and return the best ones with the reasons behind each score.
-
-    taste = the user's preference per genre; wanted = ids in their want-to-read list.
+    taste = the user's preference per genre; wanted = ids in their want-to-read list;
+    holiday = the one that is today or close, as stored in the database.
     """
-    weights = active_weights(active_factors(taste))
+    weights = active_weights(active_factors(taste, holiday))
     field = POPULARITY_FIELD[kind]
     max_popularity = max((item.get(field, 0) for item in items), default=0)
+    holiday_kind = kind_of_holiday(holiday["name"]) if holiday else None
 
     scored = []
     for item in items:
@@ -102,6 +121,11 @@ def rank(items: list[dict], kind: str, mood: str, limit: int, asked_genre: str |
             why.append(f"has demanat {asked_genre}")
         if fit_genre:
             why.append(f"{MOOD_TEXT[mood]}: el gènere {fit_genre} hi encaixa")
+        if holiday:
+            culture, reason = culture_fit(item, holiday_kind)
+            score += weights["culture"] * culture
+            if reason:
+                why.append(f"festiu proper ({holiday['local_name']}): {reason}")
         if taste:
             liked = [genre for genre in item.get("genres", []) if taste.get(genre, 0) > UNKNOWN_TASTE]
             if liked:
@@ -131,6 +155,7 @@ def public_fields(item: dict, kind: str) -> dict:
             "authors": item.get("authors", []),
             "year": item.get("first_publish_year"),
             "genres": item.get("genres", []),
+            "themes": item.get("themes", []),
             "image": OPENLIBRARY_COVER_URL.format(item["cover_id"]) if item.get("cover_id") else None,
         }
     return {
@@ -139,6 +164,7 @@ def public_fields(item: dict, kind: str) -> dict:
         "title": item["title"],
         "release_date": item.get("release_date"),
         "genres": item.get("genres", []),
+        "themes": item.get("themes", []),
         "rating": item.get("vote_average"),
         "image": TMDB_POSTER_URL.format(item["poster_path"]) if item.get("poster_path") else None,
     }

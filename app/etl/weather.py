@@ -2,6 +2,7 @@ import math
 from datetime import datetime, timedelta, timezone
 
 from app.clients.http import ExternalAPIError, get_json
+from app.core.places import PLACES, Place
 from app.db.mongo import db
 from app.etl.runs import save_run
 
@@ -9,11 +10,8 @@ GRID_SIZE = 0.25
 # How long a cached weather reading is still good. The ETL refreshes with the same period.
 WEATHER_TTL = timedelta(minutes=30)
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-PLACES = [
-    (41.617, 0.62),     #Lleida
-    (41.39, 2.17),      #Barcelona
-    (40.42, -3.70),     #Madrid
-]
+CURRENT_FIELDS = "temperature_2m,weather_code"
+
 
 def region_key(lat: float, lon: float) -> str:
     """
@@ -29,21 +27,37 @@ def cell_center(lat: float, lon: float) -> tuple[float, float]:
     cell_lon = math.floor(lon/GRID_SIZE) * GRID_SIZE
     return cell_lat + GRID_SIZE/2, cell_lon + GRID_SIZE/2
 
-async def fetch_weather(lat:float, lon:float) -> dict:
-    """Ask Open-Meteo for the current weather and keep only what we need"""
-    params = {
-        "latitude": lat,
-        "longitude": lon,
-        "current": "temperature_2m,weather_code"
-    }
-    data = await get_json(FORECAST_URL, params=params)
-    current = data["current"]
+def clean_weather(lat: float, lon: float, current: dict) -> dict:
+    """Keep only what we need from an Open-Meteo reading."""
     return {
         "region_key": region_key(lat, lon),
         "temperature": current["temperature_2m"],
         "weather_code": current["weather_code"],
         "fetched_at": datetime.now(timezone.utc),
     }
+
+
+async def fetch_weather(lat: float, lon: float) -> dict:
+    """Ask Open-Meteo for the current weather of one point."""
+    params = {"latitude": lat, "longitude": lon, "current": CURRENT_FIELDS}
+    data = await get_json(FORECAST_URL, params=params)
+    return clean_weather(lat, lon, data["current"])
+
+
+async def fetch_places_weather(places: list[Place]) -> list[dict]:
+    """Ask Open-Meteo for the current weather of many places in a single request."""
+    centers = [cell_center(place.lat, place.lon) for place in places]
+    params = {
+        "latitude": ",".join(str(lat) for lat, _ in centers),
+        "longitude": ",".join(str(lon) for _, lon in centers),
+        "current": CURRENT_FIELDS,
+    }
+    # The answers come in the same order as the coordinates we sent
+    data = await get_json(FORECAST_URL, params=params)
+    return [
+        clean_weather(lat, lon, reading["current"])
+        for (lat, lon), reading in zip(centers, data, strict=True)
+    ]
 
 async def save_weather(weather: dict) -> bool:
     """Insert the weather of a cell, or update it if the cell already exists. True when the cell was new."""
@@ -89,12 +103,14 @@ async def run_weather_etl(run_id: str | None = None) -> dict:
     started_at = datetime.now(timezone.utc)
     read = saved = inserted = 0
     errors = []
-    for lat, lon in PLACES:
-        try:
-            weather = await fetch_weather(lat, lon)
-            read += 1
+    try:
+        readings = await fetch_places_weather(PLACES)
+        read = len(readings)
+        for weather in readings:
             inserted += await save_weather(weather)
             saved += 1
-        except ExternalAPIError as error:
-            errors.append(str(error))
+    except ExternalAPIError as error:
+        errors.append(str(error))
+    except Exception as error:
+        errors.append(f"{type(error).__name__}: {error}")
     return await save_run("open-meteo", started_at, read, saved, errors, run_id, inserted)
