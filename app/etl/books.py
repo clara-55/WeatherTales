@@ -7,21 +7,30 @@ from app.core.genres import OPENLIBRARY_SUBJECTS
 from app.db.mongo import db
 from app.etl.runs import save_run
 
-SUBJECT_URL = "https://openlibrary.org/subjects/{subject}.json"
+# The search, and not /subjects/{subject}.json: on 2026-12-20 it took 1 s instead of 31 s
+SEARCH_URL = "https://openlibrary.org/search.json"
+SEARCH_FIELDS = "key,title,author_name,first_publish_year,edition_count,cover_i,subject"
 BOOKS_PER_SUBJECT = 50
 BOOKS_PER_THEME = 100   # more, because the title filter drops many of them
 # Open Library asks automated clients to say who they are and to go slowly:
 # we identify ourselves and wait between calls instead of firing them all at once.
 HEADERS = {"User-Agent": "WeatherTales/0.1 (university project)"}
 PAUSE_SECONDS = 1
+# Open Library can be slow. No user waits for this ETL, so it can be more patient than the rest
+TIMEOUT_SECONDS = 30
 GENRE_BY_SUBJECT = {subject: genre.value for genre, subject in OPENLIBRARY_SUBJECTS.items()}
 
 
 async def fetch_books(subject: str, limit: int = BOOKS_PER_SUBJECT) -> list[dict]:
-    """Ask Open Library for the works of one subject."""
-    url = SUBJECT_URL.format(subject=subject)
-    data = await get_json(url, params={"limit": limit}, headers=HEADERS)
-    return data["works"]
+    """Ask Open Library for the works of one subject, the ones with most editions first."""
+    params = {
+        "subject": subject.replace("_", " "),
+        "sort": "editions",  # our popularity signal, so we get the best known ones
+        "fields": SEARCH_FIELDS,
+        "limit": limit,
+    }
+    data = await get_json(SEARCH_URL, params=params, headers=HEADERS, timeout=TIMEOUT_SECONDS)
+    return data["docs"]
 
 
 def genres_from_subjects(subjects: list[str], asked_genre: str | None) -> list[str]:
@@ -43,12 +52,12 @@ def clean_book(work: dict, asked_genre: str | None) -> dict:
     return {
         "ol_key": work["key"],
         "title": work["title"],
-        "authors": [author["name"] for author in work.get("authors", [])],
+        "authors": work.get("author_name", []),
         "genres": genres_from_subjects(work.get("subject", []), asked_genre),
         "first_publish_year": work.get("first_publish_year"),
         # Open Library gives no votes here: the number of editions is our popularity signal
         "edition_count": work.get("edition_count", 0),
-        "cover_id": work.get("cover_id"),
+        "cover_id": work.get("cover_i"),
         "fetched_at": datetime.now(timezone.utc),
     }
 

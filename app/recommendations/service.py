@@ -5,7 +5,7 @@ from app.core.culture import kind_of_holiday
 from app.core.genres import mood_for_weather
 from app.core.places import nearest_place
 from app.db.mongo import db
-from app.recommendations.engine import active_factors, active_weights, item_id, rank
+from app.recommendations.engine import active_factors, active_weights, has_enough_votes, item_id, rank
 
 # Catalogue collection and ETL source of each kind of item
 CATALOGUES = {
@@ -63,7 +63,7 @@ def recommend(weather: dict, holiday: dict | None, catalogue: dict[str, dict], l
 
     results, notes = {}, []
     for kind, data in catalogue.items():
-        items = data["items"]
+        items = [item for item in data["items"] if has_enough_votes(item, kind)]
         read = marked.get((kind, "read"), set())
         candidates = [item for item in items if item_id(item, kind) not in read]
         wanted = marked.get((kind, "want_to_read"), set())
