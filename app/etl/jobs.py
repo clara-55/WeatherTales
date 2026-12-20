@@ -6,13 +6,27 @@ from app.etl.books import run_books_etl
 from app.etl.movies import run_movies_etl
 from app.etl.weather import WEATHER_TTL, run_weather_etl
 from app.etl.holidays import run_holidays_etl
+from app.recommendations.precalc import precompute_map
+
+
+def then_map(run_etl):
+    """The same ETL, followed by the map: its recommendations use the data of every source.
+
+    The map is also computed when the ETL fails, because the close holidays change every day.
+    """
+    async def job(run_id: str | None = None) -> dict:
+        run = await run_etl(run_id)
+        await precompute_map()
+        return run
+    return job
+
 
 # Source name in the URL -> ETL function
 ETL_JOBS = {
-    "open-meteo": run_weather_etl,
-    "tmdb": run_movies_etl,
-    "open-library": run_books_etl,
-    "nager-date": run_holidays_etl,
+    "open-meteo": then_map(run_weather_etl),
+    "tmdb": then_map(run_movies_etl),
+    "open-library": then_map(run_books_etl),
+    "nager-date": then_map(run_holidays_etl),
 }
 
 # How often each source is refreshed. /health also uses it to spot stale data.
