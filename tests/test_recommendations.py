@@ -41,10 +41,11 @@ def test_genres_from_subjects_keeps_the_asked_genre_and_finds_others():
 
 
 def test_clean_book_keeps_only_what_we_need():
-    work = {"key": "/works/OL1W", "title": "Alice", "authors": [{"key": "/a/1", "name": "Lewis Carroll"}],
+    work = {"key": "/works/OL1W", "title": "Alice", "author_name": ["Lewis Carroll"], "cover_i": 7,
             "subject": ["Fantasy"], "edition_count": 3549, "first_publish_year": 1865, "ia": "x"}
     book = clean_book(work, "fantasia")
     assert book["authors"] == ["Lewis Carroll"]
+    assert book["cover_id"] == 7
     assert book["genres"] == ["fantasia"]
     assert "ia" not in book
 
