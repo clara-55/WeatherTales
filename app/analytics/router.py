@@ -417,9 +417,9 @@ async def weather_trends(
     "/usage",
     summary="Usage statistics and ETL runs (admin only)",
     description=(
-        "Returns the latest ETL runs from etl_runs and accumulated endpoint statistics "
-        "from request_stats: count (total requests), errors (status >= 400), "
-        "avg_ms (average latency in ms), and last_seen."
+        "Returns the latest ETL runs from etl_runs, accumulated endpoint statistics "
+        "from request_stats, and per-user statistics from user_request_stats: "
+        "count (total requests), errors (status >= 400), avg_ms (average latency in ms), and last_seen."
     ),
     responses={
         200: {
@@ -444,7 +444,17 @@ async def weather_trends(
                                 "last_status": 200,
                             }
                         ],
+                        "user_stats": [
+                            {
+                                "user_id": "665f1a2b3c4d5e6f7a8b9c0d",
+                                "count": 5,
+                                "errors": 0,
+                                "avg_ms": 142.5,
+                                "last_status": 200,
+                            }
+                        ],
                         "request_stats_available": True,
+                        "user_stats_available": True,
                         "incomplete_data": False,
                         "missing_sources": [],
                     }
@@ -464,7 +474,8 @@ async def analytics_usage(
         .limit(limit)
         .to_list(None)
     )
-    has_stats = "request_stats" in await db.list_collection_names()
+    collections = await db.list_collection_names()
+    has_stats = "request_stats" in collections
     stats = []
     if has_stats:
         raw_stats = (
@@ -478,10 +489,32 @@ async def analytics_usage(
             avg_ms = round(s.get("total_ms", 0.0) / count, 1) if count else 0.0
             stats.append({**s, "avg_ms": avg_ms})
 
+    has_user_stats = "user_request_stats" in collections
+    user_stats = []
+    if has_user_stats:
+        raw_user_stats = (
+            await db.user_request_stats.find({}, {"_id": 0})
+            .sort("count", -1)
+            .limit(limit)
+            .to_list(None)
+        )
+        for u in raw_user_stats:
+            count = u.get("count", 0)
+            avg_ms = round(u.get("total_ms", 0.0) / count, 1) if count else 0.0
+            user_stats.append({**u, "avg_ms": avg_ms})
+
+    missing = []
+    if not has_stats:
+        missing.append("request_stats")
+    if not has_user_stats:
+        missing.append("user_request_stats")
+
     return {
         "etl_runs": runs,
         "request_stats": stats,
+        "user_stats": user_stats,
         "request_stats_available": has_stats,
-        "incomplete_data": not has_stats,
-        "missing_sources": [] if has_stats else ["request_stats"],
+        "user_stats_available": has_user_stats,
+        "incomplete_data": bool(missing),
+        "missing_sources": missing,
     }
