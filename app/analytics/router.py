@@ -28,7 +28,42 @@ def _validate_date_range(
     return from_norm, to_norm
 
 
-@router.get("/map")
+@router.get(
+    "/map",
+    summary="Current map with precomputed recommendations",
+    description=(
+        "Returns the current weather for each region from weather_cache "
+        "combined with the precomputed best movie, book, and holiday from recommendations_precalc. "
+        "Sets incomplete_data to true if any source is missing."
+    ),
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "count": 1,
+                        "skip": 0,
+                        "limit": 50,
+                        "regions": [
+                            {
+                                "region_key": "41.50_0.50",
+                                "city": "Lleida",
+                                "country": "ES",
+                                "temperature": 12.7,
+                                "weather_code": 3,
+                                "mood": "reflexiu",
+                                "suggested_genres": ["drama", "historic", "ciencia_ficcio"],
+                            }
+                        ],
+                        "catalogue_totals": {"movies": 480, "books": 560},
+                        "incomplete_data": False,
+                        "missing_sources": [],
+                    }
+                }
+            }
+        }
+    },
+)
 async def analytics_map(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
@@ -106,10 +141,42 @@ async def analytics_map(
     }
 
 
-@router.get("/genre-by-weather")
+@router.get(
+    "/genre-by-weather",
+    summary="Genres by weather mood",
+    description=(
+        "Aggregates historical weather readings from weather_obs within the from/to date range "
+        "(filtered by observed_at normalized to UTC) and crosses them with movies and books. "
+        "Metrics: observed_regions (reading count per mood), "
+        "matching_movies, and matching_books (catalogue works matching those genres)."
+    ),
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "from": "2026-12-19T00:00:00+00:00",
+                        "to": "2026-12-20T23:59:59+00:00",
+                        "items": [
+                            {
+                                "mood": "energic",
+                                "observed_regions": 56,
+                                "genres": ["aventura", "comedia", "familiar"],
+                                "matching_movies": 184,
+                                "matching_books": 307,
+                            }
+                        ],
+                        "incomplete_data": False,
+                        "notes": [],
+                    }
+                }
+            }
+        }
+    },
+)
 async def genre_by_weather(
-    from_dt: datetime | None = Query(None, alias="from"),
-    to_dt: datetime | None = Query(None, alias="to"),
+    from_dt: datetime | None = Query(None, alias="from", examples=["2026-12-19T00:00:00Z"]),
+    to_dt: datetime | None = Query(None, alias="to", examples=["2026-12-20T23:59:59"]),
 ):
     """Creua estats d'ànim de l'històric (weather_obs) amb gèneres i recompte de catàleg."""
     from_dt, to_dt = _validate_date_range(from_dt, to_dt)
@@ -163,10 +230,45 @@ async def genre_by_weather(
     }
 
 
-@router.get("/holidays/upcoming")
+@router.get(
+    "/holidays/upcoming",
+    summary="Upcoming holidays with themed works",
+    description=(
+        "Lists holidays starting from 00:00 UTC today for the given country "
+        "and optional region (including national holidays with empty regions). "
+        "Attaches suggested_genres, theme, and up to 5 themed_movies and themed_books."
+    ),
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "country": "ES",
+                        "region": "ES-CT",
+                        "holidays": [
+                            {
+                                "country": "ES",
+                                "date": "2026-12-25T00:00:00+00:00",
+                                "name": "Christmas Day",
+                                "local_name": "Navidad",
+                                "regions": [],
+                                "suggested_genres": ["familiar", "fantasia", "comedia"],
+                                "theme": "nadal",
+                                "themed_movies": [{"tmdb_id": 771, "title": "Solo en casa"}],
+                                "themed_books": [{"ol_key": "/works/OL32466W", "title": "A Christmas Carol"}],
+                            }
+                        ],
+                        "incomplete_data": False,
+                        "missing_sources": [],
+                    }
+                }
+            }
+        }
+    },
+)
 async def upcoming_holidays(
     country: str = Query("ES", min_length=2, max_length=2),
-    region: str | None = Query(None, description="Codi de regió, p. ex. ES-CT"),
+    region: str | None = Query(None, description="Region code", examples=["ES-CT"]),
 ):
     """Festius propers creuats amb obres temàtiques del catàleg."""
     country_code = country.upper()
@@ -231,11 +333,41 @@ async def upcoming_holidays(
     }
 
 
-@router.get("/weather/trends")
+@router.get(
+    "/weather/trends",
+    summary="Weather and mood trends over time",
+    description=(
+        "Returns a paginated historical series (skip, limit) from weather_obs "
+        "ordered from newest to oldest, including temperature, weather_code, mood, and observed_at."
+    ),
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "total": 7,
+                        "skip": 0,
+                        "limit": 20,
+                        "series": [
+                            {
+                                "region_key": "41.50_0.50",
+                                "temperature": 12.7,
+                                "weather_code": 3,
+                                "mood": "reflexiu",
+                                "observed_at": "2026-12-20T14:30:00+00:00",
+                            }
+                        ],
+                        "incomplete_data": False,
+                    }
+                }
+            }
+        }
+    },
+)
 async def weather_trends(
-    region_key: str | None = Query(None),
-    from_dt: datetime | None = Query(None, alias="from"),
-    to_dt: datetime | None = Query(None, alias="to"),
+    region_key: str | None = Query(None, examples=["41.50_0.50"]),
+    from_dt: datetime | None = Query(None, alias="from", examples=["2026-12-19T00:00:00Z"]),
+    to_dt: datetime | None = Query(None, alias="to", examples=["2026-12-20T23:59:59"]),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ):
@@ -281,7 +413,46 @@ async def weather_trends(
     }
 
 
-@router.get("/usage")
+@router.get(
+    "/usage",
+    summary="Usage statistics and ETL runs (admin only)",
+    description=(
+        "Returns the latest ETL runs from etl_runs and accumulated endpoint statistics "
+        "from request_stats: count (total requests), errors (status >= 400), "
+        "avg_ms (average latency in ms), and last_seen."
+    ),
+    responses={
+        200: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "etl_runs": [
+                            {
+                                "source": "open-meteo",
+                                "read": 41,
+                                "saved": 41,
+                                "errors": [],
+                            }
+                        ],
+                        "request_stats": [
+                            {
+                                "method": "GET",
+                                "path": "/analytics/map",
+                                "count": 2,
+                                "errors": 0,
+                                "avg_ms": 268.2,
+                                "last_status": 200,
+                            }
+                        ],
+                        "request_stats_available": True,
+                        "incomplete_data": False,
+                        "missing_sources": [],
+                    }
+                }
+            }
+        }
+    },
+)
 async def analytics_usage(
     limit: int = Query(20, ge=1, le=100),
     _admin: dict = Depends(require_admin),
