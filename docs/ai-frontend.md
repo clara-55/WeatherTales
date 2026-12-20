@@ -64,6 +64,32 @@ La IA va explicar que totes les ciutats estaven ennuvolades i va donar tres opci
 - **Correccions:** cap de demanada, de moment.
 - **Comprovat per la IA:** tests del repo i recorregut en un navegador automatitzat contra una base de dades temporal
   (registre, login, errors, renovació del token, admin, sortir i mòbil).
+- **Commit:**  2857d1b
+
+### 5. Mapa del món (20/12/2026, model Claude Opus 5.5)
+
+La IA va proposar dues opcions, la llibreria Leaflet o un SVG propi, i va recomanar Leaflet. L'Agustí va triar l'SVG:
+
+> fes-ho amb svg, tenim total llibertat d'utilitzar IA al frontend aixi que el que creguis que sigui millor i ens creei menys problemes a més de ser més impactant i xulo endavant
+
+- **Resultat:**
+  - `app/static/map.js` (nou): mapa SVG sense llibreries, amb zoom, arrossegar, ciutats pintades segons l'estat d'ànim,
+    ombra de la nit en temps real i fitxa de cada ciutat. Les dades surten de `GET /analytics/map`.
+  - `app/static/world.svg` (nou): dibuix del món, amb dades de Natural Earth (domini públic). El genera `tools/build-world-map.mjs` (nou).
+  - `app/static/app.js`, `index.html` i `style.css`: el mapa substitueix la llista curta de ciutats, i el bloc del temps s'adapta al mòbil.
+  - `tests/test_web.py`: comprova també els fitxers nous.
+- **Correccions** (les va trobar la mateixa IA mirant captures de la web):
+  - Les fronteres s'engruixien en acostar-se i tapaven Portugal. Ara fan sempre 1 píxel.
+  - La costa es veia massa quadrada: s'havien tret massa punts del dibuix.
+  - La fitxa de la ciutat tapava Lisboa a les vistes d'Europa i Península.
+- **Correcció demanada per l'Agustí:**
+
+  > mira que la formula a les recomanacions del llibre surt l'antiga
+
+  El càlcul era correcte, però la web amagava els factors que no compten i semblava la fórmula de la primera versió.
+  Ara surten sempre els quatre (temps, cultura, popularitat i gustos) i el motiu quan un no compta.
+- **Comprovat per la IA:** tests del repo i recorregut en un navegador automatitzat contra una base de dades temporal
+  (41 ciutats, zoom, arrossegar, teclat, mòbil, ombra de la nit i què passa si falla l'endpoint).
 - **Commit:** pendent
 
 <!-- Plantilla per a cada prompt nou:

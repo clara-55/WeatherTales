@@ -1,16 +1,5 @@
-// WeatherTales web: places, weather, recommendations and system status.
-// Plain JS, no build step. Uses api.js (requests) and auth.js (session), loaded before it.
-
-const PLACES = [
-  // The first three are refreshed by the weather ETL, so they should be cache hits
-  { name: "Lleida", lat: 41.617, lon: 0.62 },
-  { name: "Barcelona", lat: 41.39, lon: 2.17 },
-  { name: "Madrid", lat: 40.42, lon: -3.7 },
-  { name: "Londres", lat: 51.51, lon: -0.13 },
-  { name: "Oslo", lat: 59.91, lon: 10.75 },
-  { name: "Reykjavík", lat: 64.15, lon: -21.94 },
-  { name: "Tòquio", lat: 35.68, lon: 139.69 },
-];
+// WeatherTales web: weather, recommendations and system status.
+// Plain JS, no build step. Uses api.js (requests), auth.js (session) and map.js (the map), loaded before it.
 
 // Same values as the Genre enum in app/core/genres.py
 const GENRES = {
@@ -72,15 +61,7 @@ function ago(value) {
 
 // ---------- 1. Place ----------
 
-function renderPlaces() {
-  $("places").innerHTML = PLACES.map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join("");
-  $("places").addEventListener("click", (event) => {
-    const button = event.target.closest("button");
-    if (!button) return;
-    const place = PLACES[button.dataset.i];
-    choosePlace(place.lat, place.lon, button);
-  });
-
+function setupPlace() {
   $("coords").addEventListener("submit", (event) => {
     event.preventDefault();
     choosePlace(Number($("lat").value), Number($("lon").value));
@@ -97,12 +78,13 @@ function renderPlaces() {
   });
 }
 
-function choosePlace(lat, lon, button = null) {
+/** Everything that chooses a place ends here: the map, the list, the coordinates and the geolocation. */
+function choosePlace(lat, lon, cityName = null) {
   state.lat = lat;
   state.lon = lon;
   $("lat").value = lat;
   $("lon").value = lon;
-  document.querySelectorAll("#places button").forEach((b) => b.classList.toggle("on", b === button));
+  markPlace(lat, lon, cityName);
   loadRecommendations();
 }
 
@@ -155,6 +137,22 @@ function renderGroup(title, items) {
   return `<h3 class="group-title">${title}</h3><div class="cards">${items.map(renderCard).join("")}</div>`;
 }
 
+// The four factors of the score (WEIGHTS in app/recommendations/engine.py) and why one may not count
+const FACTORS = {
+  weather: ["temps"],
+  culture: ["cultura", "cap festiu a prop"],
+  popularity: ["popularitat"],
+  taste: ["gustos", "encara no els coneixem"],
+};
+
+/** The formula of this answer. A factor we cannot compute is shown too: the others share its weight. */
+function renderWeights(weights) {
+  $("weights").innerHTML = "score = " + Object.entries(FACTORS).map(([factor, [name, missing]]) =>
+    factor in weights
+      ? `<b>${weights[factor].toFixed(2).replace(".", ",")}·${name}</b>`
+      : `<span class="missing">0·${name} (${missing})</span>`).join(" + ");
+}
+
 async function loadRecommendations() {
   if (state.lat === null) return;
   const params = new URLSearchParams({ lat: state.lat, lon: state.lon, type: state.type, limit: state.limit });
@@ -166,8 +164,7 @@ async function loadRecommendations() {
     const { body } = await api("GET", `/recommendations?${params}`);
     if (request !== state.request) return;
     renderWeather(body.weather);
-    $("weights").textContent = "score = " + Object.entries(body.weights)
-      .map(([factor, w]) => `${w.toFixed(2)}·${factor}`).join(" + ");
+    renderWeights(body.weights);
     $("notes").innerHTML = body.notes.map((n) => `<li>${esc(n)}</li>`).join("");
     $("recs").innerHTML = renderGroup("Llibres", body.books) + renderGroup("Pel·lícules", body.movies);
   } catch (error) {
@@ -289,13 +286,14 @@ function reloadData() {
 }
 
 async function start() {
-  renderPlaces();
+  setupPlace();
   setupFilters();
   setupAuth();
   await loadUser(); // first, so the first recommendations already know who we are
   loadHealth();
   setInterval(loadHealth, 30000);
-  choosePlace(PLACES[0].lat, PLACES[0].lon, document.querySelector("#places button"));
+  setupMap();
+  choosePlace(41.617, 0.62, "Lleida");
 }
 
 start();

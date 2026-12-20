@@ -10,7 +10,9 @@ from app.main import app
     ("/static/style.css", "text/css"),
     ("/static/api.js", "javascript"),
     ("/static/auth.js", "javascript"),
+    ("/static/map.js", "javascript"),
     ("/static/app.js", "javascript"),
+    ("/static/world.svg", "image/svg+xml"),
 ])
 def test_web_is_served(path, kind):
     response = TestClient(app).get(path)

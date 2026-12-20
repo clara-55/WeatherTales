@@ -110,9 +110,70 @@ select option { color: #111; }
 input { width: 7.5rem; border-radius: 8px; }
 .ghost { background: transparent; }
 
-.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.9rem 0; }
-.chips button.on, .segmented button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+.segmented button.on { background: var(--accent); color: #111; }
 .coords { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; color: var(--ink-soft); font-family: var(--mono); font-size: 0.85rem; }
+
+/* --- Map --- */
+/* One colour per mood, for the markers and the legend (the page has its own palettes above) */
+.city[data-mood="energic"],   .legend [data-mood="energic"]   { --mood: #ffc145; }
+.city[data-mood="reflexiu"],  .legend [data-mood="reflexiu"]  { --mood: #a9bdd4; }
+.city[data-mood="intrigant"], .legend [data-mood="intrigant"] { --mood: #5fe0b7; }
+.city[data-mood="acollidor"], .legend [data-mood="acollidor"] { --mood: #4ea8ff; }
+.city[data-mood="magic"],     .legend [data-mood="magic"]     { --mood: #ffffff; }
+.city[data-mood="intens"],    .legend [data-mood="intens"]    { --mood: #b98aff; }
+
+.map-panel { grid-column: 1 / -1; padding: 0; overflow: hidden; }
+.map-head, .map-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.9rem 1.25rem; }
+.map-tools, .legend { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.map-tools button, .legend button { font-size: 0.85rem; padding: 0.25rem 0.75rem; }
+.map-box { position: relative; background: #0a1322; border-block: 1px solid var(--line); }
+#map { display: block; width: 100%; aspect-ratio: 2 / 1; max-height: 74vh; cursor: grab; touch-action: pan-y; user-select: none; }
+#map:active { cursor: grabbing; }
+.land { fill: #2b3d59; }
+.borders { stroke: #0a1322; stroke-width: var(--unit); } /* 1 pixel at any zoom */
+#night { fill: #02040a; opacity: 0.45; pointer-events: none; }
+.map-status { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; pointer-events: none; color: var(--ink-soft); }
+
+.city { cursor: pointer; transform: scale(var(--unit)); transition: opacity 0.3s; outline: none; }
+.city .hit { fill: transparent; }
+.city .dot { fill: var(--mood); stroke: #0a1322; stroke-width: 1.5; }
+.city .halo { fill: var(--mood); opacity: 0.22; transition: opacity 0.2s; }
+.city:hover .halo, .city.on .halo { opacity: 0.55; }
+.city:focus-visible .hit { stroke: var(--ink); stroke-width: 2; }
+.city.dim { opacity: 0.15; }
+.city text { text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: #0a1322; stroke-width: 3px; pointer-events: none; display: none; }
+.city .icon { font-size: 17px; stroke: none; }
+.city .name { font: 600 12px var(--sans); }
+.close .city text, .city:hover .name, .city.on .name { display: block; }
+
+.pin { transform: scale(var(--unit)); pointer-events: none; }
+.pin circle { fill: none; stroke: var(--ink); stroke-width: 2; animation: ping 2.2s ease-out infinite; }
+@keyframes ping { from { r: 6px; opacity: 1; } to { r: 26px; opacity: 0; } }
+
+.city-card { position: absolute; left: 1rem; bottom: 1rem; width: 17rem; display: grid; gap: 0.6rem; padding: 1rem; background: rgba(10, 16, 28, 0.88); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); }
+.city-card[hidden] { display: none; }
+.city-card h3 { font: 600 1.35rem var(--serif); margin: 0; }
+.city-card small { display: block; color: var(--ink-soft); font-size: 0.75rem; }
+.city-head { display: flex; justify-content: space-between; gap: 0.5rem; }
+.city-temp { font: 600 1.35rem var(--serif); white-space: nowrap; }
+.city-mood, .city-holiday { font-size: 0.85rem; }
+.city-holiday { color: var(--warn); }
+.pick { display: grid; grid-template-columns: 2.3rem 1fr; gap: 0.6rem; align-items: center; font-size: 0.85rem; line-height: 1.25; }
+.pick-cover { aspect-ratio: 2 / 3; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: rgba(255, 255, 255, 0.08); }
+.pick-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+.legend i { display: inline-block; width: 0.65rem; height: 0.65rem; margin-right: 0.4rem; border-radius: 50%; background: var(--mood); }
+.legend b { color: var(--ink-soft); font-weight: 500; }
+.legend [aria-pressed="true"] { border-color: var(--mood); background: rgba(255, 255, 255, 0.16); }
+
+@media (max-width: 760px) {
+  #map { aspect-ratio: 4 / 3; }
+  .city-card { position: static; width: auto; border-width: 1px 0 0; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin circle, .card { animation: none; }
+  .pin circle { r: 12px; }
+}
 
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; background: transparent; }
@@ -154,6 +215,11 @@ dialog input { width: 100%; padding: 0.6rem 0.8rem; color: var(--ink); }
 .weather .mood { font-family: var(--serif); font-style: italic; color: var(--accent); font-size: 1.2rem; }
 .weather .meta { text-align: right; font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); display: grid; gap: 0.35rem; justify-items: end; }
 
+@media (max-width: 640px) {
+  .weather { grid-template-columns: auto 1fr; }
+  .weather .meta { grid-column: 1 / -1; justify-items: start; text-align: left; }
+}
+
 .badge {
   display: inline-block;
   font: 500 0.75rem var(--mono);
@@ -171,6 +237,8 @@ dialog input { width: 100%; padding: 0.6rem 0.8rem; color: var(--ink); }
 .recs-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; align-items: center; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .weights { margin-top: 0.75rem; font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); }
+.weights b { color: var(--ink); font-weight: 500; }
+.weights .missing { opacity: 0.65; }
 .notes { margin: 0.5rem 0 0; padding-left: 1.1rem; color: var(--ink-soft); font-size: 0.85rem; }
 .group-title { font-family: var(--serif); font-size: 1rem; margin: 1.2rem 0 0.6rem; color: var(--ink-soft); font-weight: 400; }
 
