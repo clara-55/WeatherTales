@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pymongo.errors import ConnectionFailure
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 CODES = {
@@ -12,6 +13,7 @@ CODES = {
     409: "conflict",
     422: "validation_error",
     429: "too_many_requests",
+    503: "service_unavailable",
 }
 
 
@@ -26,6 +28,10 @@ def error_response(request: Request, status: int, code: str, message: str, detai
 
 
 def register_error_handlers(app: FastAPI):
+    @app.exception_handler(ConnectionFailure)
+    async def database_down(request: Request, exc: ConnectionFailure):
+        return error_response(request, 503, CODES[503], "La base de dades no respon. Torna-ho a provar d'aquí una estona")
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
         code = CODES.get(exc.status_code, "error")

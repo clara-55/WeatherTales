@@ -37,10 +37,10 @@ def clean_weather(lat: float, lon: float, current: dict) -> dict:
     }
 
 
-async def fetch_weather(lat: float, lon: float) -> dict:
-    """Ask Open-Meteo for the current weather of one point."""
+async def fetch_weather(lat: float, lon: float, **options) -> dict:
+    """Ask Open-Meteo for the current weather of one point. options = attempts and timeout of get_json."""
     params = {"latitude": lat, "longitude": lon, "current": CURRENT_FIELDS}
-    data = await get_json(FORECAST_URL, params=params)
+    data = await get_json(FORECAST_URL, params=params, **options)
     return clean_weather(lat, lon, data["current"])
 
 
@@ -87,9 +87,11 @@ async def get_weather(lat: float, lon: float) -> dict:
     if cached and now - cached["fetched_at"] < WEATHER_TTL:
         return with_age(cached, "hit", now)
 
+    # With an old copy to fall back on, one quick try is enough: the user should not wait for the retries
+    options = {"attempts": 1, "timeout": 2} if cached else {}
     try:
         # Ask for the centre of the cell, so every point of the cell gets the same reading
-        weather = await fetch_weather(*cell_center(lat, lon))
+        weather = await fetch_weather(*cell_center(lat, lon), **options)
     except ExternalAPIError:
         if cached:
             return with_age(cached, "stale", now)
