@@ -3,15 +3,29 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth.dependencies import require_admin
+from app.core.culture import kind_of_holiday
 from app.core.genres import MOOD_GENRES, WEATHER_MOODS, mood_for_weather
 from app.db.mongo import db
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
-def _validate_date_range(from_dt: datetime | None, to_dt: datetime | None) -> None:
-    if from_dt and to_dt and from_dt > to_dt:
+def _normalize_dt(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _validate_date_range(
+    from_dt: datetime | None, to_dt: datetime | None
+) -> tuple[datetime | None, datetime | None]:
+    from_norm = _normalize_dt(from_dt)
+    to_norm = _normalize_dt(to_dt)
+    if from_norm and to_norm and from_norm > to_norm:
         raise HTTPException(400, "'from' no pot ser posterior a 'to'")
+    return from_norm, to_norm
 
 
 @router.get("/map")
@@ -27,13 +41,22 @@ async def analytics_map(
         .limit(limit)
         .to_list(None)
     )
-    # City, holiday and best book and movie: computed in the background after each ETL
     precalc = {
         doc["region_key"]: doc
         for doc in await db.recommendations_precalc.find(
             {"region_key": {"$in": [doc["region_key"] for doc in docs]}},
-            {"_id": 0, "region_key": 1, "city": 1, "country": 1, "lat": 1, "lon": 1, "computed_at": 1,
-             "answer.holiday": 1, "answer.books": {"$slice": 1}, "answer.movies": {"$slice": 1}},
+            {
+                "_id": 0,
+                "region_key": 1,
+                "city": 1,
+                "country": 1,
+                "lat": 1,
+                "lon": 1,
+                "computed_at": 1,
+                "answer.holiday": 1,
+                "answer.books": {"$slice": 1},
+                "answer.movies": {"$slice": 1},
+            },
         ).to_list(None)
     }
     movie_count = await db.movies.count_documents({})
@@ -43,7 +66,6 @@ async def analytics_map(
     for doc in docs:
         code = doc.get("weather_code", 0)
         mood = mood_for_weather(code)
-        # Cells outside our list of cities (asked by some user) have no precomputed data
         city = precalc.get(doc.get("region_key"), {})
         answer = city.get("answer", {})
         regions.append(
@@ -89,18 +111,18 @@ async def genre_by_weather(
     from_dt: datetime | None = Query(None, alias="from"),
     to_dt: datetime | None = Query(None, alias="to"),
 ):
-    """Creua estats d'ànim del temps amb gèneres i recompte de catàleg."""
-    _validate_date_range(from_dt, to_dt)
+    """Creua estats d'ànim de l'històric (weather_obs) amb gèneres i recompte de catàleg."""
+    from_dt, to_dt = _validate_date_range(from_dt, to_dt)
 
     date_filter = {}
     if from_dt or to_dt:
-        date_filter["fetched_at"] = {}
+        date_filter["observed_at"] = {}
         if from_dt:
-            date_filter["fetched_at"]["$gte"] = from_dt
+            date_filter["observed_at"]["$gte"] = from_dt
         if to_dt:
-            date_filter["fetched_at"]["$lte"] = to_dt
+            date_filter["observed_at"]["$lte"] = to_dt
 
-    weather_docs = await db.weather_cache.find(date_filter, {"_id": 0}).to_list(None)
+    weather_docs = await db.weather_obs.find(date_filter, {"_id": 0}).to_list(None)
     mood_counts = {mood: 0 for mood in WEATHER_MOODS}
     for doc in weather_docs:
         mood = mood_for_weather(doc.get("weather_code", 0))
@@ -142,22 +164,67 @@ async def genre_by_weather(
 
 
 @router.get("/holidays/upcoming")
-async def upcoming_holidays(country: str = Query("ES", min_length=2, max_length=2)):
-    """Festius propers creuats amb el catàleg (avisa si falta la font de festius)."""
+async def upcoming_holidays(
+    country: str = Query("ES", min_length=2, max_length=2),
+    region: str | None = Query(None, description="Codi de regió, p. ex. ES-CT"),
+):
+    """Festius propers creuats amb obres temàtiques del catàleg."""
     country_code = country.upper()
     has_holidays_col = "holidays" in await db.list_collection_names()
     holidays = []
+
     if has_holidays_col:
-        now = datetime.now(timezone.utc)
-        holidays = (
-            await db.holidays.find({"country": country_code, "date": {"$gte": now}}, {"_id": 0})
+        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        query: dict = {"country": country_code, "date": {"$gte": today}}
+        if region:
+            query["regions"] = {"$in": [region.upper(), []]}
+
+        raw_holidays = (
+            await db.holidays.find(query, {"_id": 0})
             .sort("date", 1)
             .limit(20)
             .to_list(None)
         )
 
+        # Cache per tema per no repetir consultes a MongoDB si hi ha diversos festius del mateix tipus
+        theme_cache: dict[str, dict] = {}
+        for h in raw_holidays:
+            kind = kind_of_holiday(h.get("name", ""))
+            entry = {
+                **h,
+                "suggested_genres": [g.value for g in kind.genres],
+                "theme": kind.theme,
+            }
+            if kind.theme:
+                if kind.theme not in theme_cache:
+                    movies = (
+                        await db.movies.find(
+                            {"themes": kind.theme},
+                            {"_id": 0, "tmdb_id": 1, "title": 1, "poster_url": 1, "genres": 1},
+                        )
+                        .sort("popularity", -1)
+                        .limit(5)
+                        .to_list(None)
+                    )
+                    books = (
+                        await db.books.find(
+                            {"themes": kind.theme},
+                            {"_id": 0, "ol_key": 1, "title": 1, "cover_url": 1, "genres": 1},
+                        )
+                        .limit(5)
+                        .to_list(None)
+                    )
+                    theme_cache[kind.theme] = {"movies": movies, "books": books}
+                entry["themed_movies"] = theme_cache[kind.theme]["movies"]
+                entry["themed_books"] = theme_cache[kind.theme]["books"]
+            else:
+                entry["themed_movies"] = []
+                entry["themed_books"] = []
+            holidays.append(entry)
+
     return {
         "country": country_code,
+        "region": region.upper() if region else None,
         "holidays": holidays,
         "incomplete_data": not has_holidays_col or len(holidays) == 0,
         "missing_sources": [] if has_holidays_col else ["holidays"],
@@ -172,23 +239,23 @@ async def weather_trends(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ):
-    """Tendències d'estats d'ànim i temperatures a partir de les lectures guardades."""
-    _validate_date_range(from_dt, to_dt)
+    """Tendències d'estats d'ànim i temperatures a partir de l'històric (weather_obs)."""
+    from_dt, to_dt = _validate_date_range(from_dt, to_dt)
 
     query: dict = {}
     if region_key:
         query["region_key"] = region_key
     if from_dt or to_dt:
-        query["fetched_at"] = {}
+        query["observed_at"] = {}
         if from_dt:
-            query["fetched_at"]["$gte"] = from_dt
+            query["observed_at"]["$gte"] = from_dt
         if to_dt:
-            query["fetched_at"]["$lte"] = to_dt
+            query["observed_at"]["$lte"] = to_dt
 
-    total = await db.weather_cache.count_documents(query)
+    total = await db.weather_obs.count_documents(query)
     docs = (
-        await db.weather_cache.find(query, {"_id": 0})
-        .sort("fetched_at", -1)
+        await db.weather_obs.find(query, {"_id": 0})
+        .sort("observed_at", -1)
         .skip(skip)
         .limit(limit)
         .to_list(None)
@@ -200,7 +267,7 @@ async def weather_trends(
             "temperature": d.get("temperature"),
             "weather_code": d.get("weather_code"),
             "mood": mood_for_weather(d.get("weather_code", 0)),
-            "fetched_at": d.get("fetched_at"),
+            "observed_at": d.get("observed_at"),
         }
         for d in docs
     ]
@@ -227,8 +294,22 @@ async def analytics_usage(
         .to_list(None)
     )
     has_stats = "request_stats" in await db.list_collection_names()
+    stats = []
+    if has_stats:
+        raw_stats = (
+            await db.request_stats.find({}, {"_id": 0})
+            .sort("count", -1)
+            .limit(limit)
+            .to_list(None)
+        )
+        for s in raw_stats:
+            count = s.get("count", 0)
+            avg_ms = round(s.get("total_ms", 0.0) / count, 1) if count else 0.0
+            stats.append({**s, "avg_ms": avg_ms})
+
     return {
         "etl_runs": runs,
+        "request_stats": stats,
         "request_stats_available": has_stats,
         "incomplete_data": not has_stats,
         "missing_sources": [] if has_stats else ["request_stats"],
