@@ -130,15 +130,21 @@ async def test_upcoming_holidays_attaches_themed_works(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_analytics_usage_computes_avg_ms(monkeypatch):
-    fake_db = FakeDB(collections=["request_stats"])
+    fake_db = FakeDB(collections=["request_stats", "user_request_stats"])
     fake_db.etl_runs = FakeCollection([])
     fake_db.request_stats = FakeCollection(
         [{"method": "GET", "path": "/health", "count": 2, "errors": 0, "total_ms": 100.0}]
     )
+    fake_db.user_request_stats = FakeCollection(
+        [{"user_id": "u1", "count": 4, "errors": 1, "total_ms": 200.0}]
+    )
+
     monkeypatch.setattr("app.analytics.router.db", fake_db)
 
     from app.analytics.router import analytics_usage
 
     res = await analytics_usage(limit=10, _admin={"role": "admin"})
     assert res["incomplete_data"] is False
+    assert res["missing_sources"] == []
     assert res["request_stats"][0]["avg_ms"] == 50.0
+    assert res["user_stats"][0]["avg_ms"] == 50.0
