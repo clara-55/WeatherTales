@@ -17,7 +17,10 @@
       <h1>Weather<span>Tales</span></h1>
       <p class="tagline">Llibres i pel·lícules triats pel temps que fa on ets.</p>
     </div>
-    <a class="docs-link" href="/docs" target="_blank">API · Swagger ↗</a>
+    <div class="top-right">
+      <div class="account" id="account"></div>
+      <a class="docs-link" href="/docs" target="_blank">API · Swagger ↗</a>
+    </div>
   </header>
 
   <main class="layout">
@@ -31,17 +34,6 @@
           <label>lon <input id="lon" type="number" step="any" min="-180" max="180" required></label>
           <button type="button" id="geo" class="ghost">📍 La meva ubicació</button>
         </form>
-        <label class="simulate">Temps
-          <select id="simulate" aria-label="Simula el temps">
-            <option value="">Real (Open-Meteo)</option>
-            <option value="0">Simula: ☀️ sol</option>
-            <option value="3">Simula: ☁️ ennuvolat</option>
-            <option value="45">Simula: 🌫️ boira</option>
-            <option value="63">Simula: 🌧️ pluja</option>
-            <option value="73">Simula: ❄️ neu</option>
-            <option value="95">Simula: ⛈️ tempesta</option>
-          </select>
-        </label>
       </div>
 
       <!-- 2. Weather -->
@@ -84,7 +76,7 @@
         </div>
         <div id="db" class="db-row"></div>
         <div id="sources"></div>
-        <p class="hint">El scheduler (APScheduler) executa cada ETL sol. Amb "Executa ara" el llancem a mà:
+        <p class="hint">El scheduler (APScheduler) executa cada ETL sol. Un administrador també el pot llançar a mà:
           l'API respon <code>202</code> amb un <code>run_id</code> i la feina continua en segon pla.</p>
       </div>
 
@@ -95,6 +87,27 @@
     </aside>
   </main>
 
+  <dialog id="auth" aria-labelledby="auth-title">
+    <form id="auth-form">
+      <div class="auth-head">
+        <h2 id="auth-title">Entra</h2>
+        <button type="button" id="auth-close" class="ghost" aria-label="Tanca">✕</button>
+      </div>
+      <label>Correu <input id="email" type="email" autocomplete="email" required></label>
+      <label>Contrasenya <input id="password" type="password" minlength="8" maxlength="128" required></label>
+      <fieldset id="register-fields" hidden disabled>
+        <label>Nom <input id="name" autocomplete="name" minlength="2" maxlength="50" required></label>
+        <p>Quins gèneres t'agraden? Tria'n entre 3 i 5 (opcional).</p>
+        <div id="signup-genres" class="genre-picker"></div>
+      </fieldset>
+      <p id="auth-error" class="auth-error" role="alert"></p>
+      <button id="auth-submit" class="primary">Entra</button>
+      <button type="button" id="auth-switch" class="link"></button>
+    </form>
+  </dialog>
+
+  <script src="/static/api.js"></script>
+  <script src="/static/auth.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -50,6 +50,22 @@ La IA va explicar que totes les ciutats estaven ennuvolades i va donar tres opci
   - Els errors ara venen a `error.message` i no a `detail`.
   - Falten registre, login, mapa, gràfics i dashboard d'admin.
 
+### 4. Servir la web i login (20/12/2026, model Claude Opus 5.5)
+
+> euler, fem el frontend final de WeatherTales. Llegeix docs/ai-frontend.md del repo, segueix-hi el registre i comença per servir la web i el login
+
+- **Resultat:**
+  - `app/main.py` serveix la web a `/` i els fitxers a `/static`.
+  - `app/static/api.js` (nou): peticions a l'API, tokens a `localStorage` i renovació automàtica de la sessió.
+  - `app/static/auth.js` (nou): entrar, crear compte amb gèneres preferits i sortir.
+  - `app/static/app.js`, `index.html` i `style.css`: sense simulador, errors llegits d'`error.message`, font de festius
+    i "Executa ara" només per a administradors.
+  - `tests/test_web.py` (nou): comprova que la web se serveix.
+- **Correccions:** cap de demanada, de moment.
+- **Comprovat per la IA:** tests del repo i recorregut en un navegador automatitzat contra una base de dades temporal
+  (registre, login, errors, renovació del token, admin, sortir i mòbil).
+- **Commit:** pendent
+
 <!-- Plantilla per a cada prompt nou:
 
 ### N. Títol (data, model)

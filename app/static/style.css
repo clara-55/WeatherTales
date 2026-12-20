@@ -1,4 +1,4 @@
-/* WeatherTales demo web. The page colours follow the mood of the weather (body[data-mood]). */
+/* WeatherTales web. The page colours follow the mood of the weather (body[data-mood]). */
 
 :root {
   --sky-a: #1d2b44;
@@ -59,6 +59,13 @@ code { font-family: var(--mono); font-size: 0.85em; }
 .tagline { margin: 0.3rem 0 0; color: var(--ink-soft); }
 .docs-link { color: var(--ink-soft); font-family: var(--mono); font-size: 0.85rem; text-decoration: none; }
 .docs-link:hover { color: var(--accent); }
+.top-right { display: grid; gap: 0.75rem; justify-items: end; }
+.account { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.6rem; min-height: 2.4rem; }
+@media (max-width: 640px) {
+  .top { flex-direction: column; align-items: flex-start; gap: 1rem; }
+  .top-right { justify-items: start; }
+  .account { justify-content: flex-start; }
+}
 
 .layout {
   display: grid;
@@ -107,12 +114,36 @@ input { width: 7.5rem; border-radius: 8px; }
 .chips button.on, .segmented button.on { background: var(--accent); color: #111; border-color: var(--accent); }
 .coords { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; color: var(--ink-soft); font-family: var(--mono); font-size: 0.85rem; }
 
-.simulate { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.9rem; color: var(--ink-soft); font-family: var(--mono); font-size: 0.85rem; }
-.simulate.on select { background: var(--warn); color: #111; border-color: var(--warn); }
-.badge.simulated { color: var(--warn); }
-
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; background: transparent; }
+
+/* --- Login and sign-up --- */
+dialog {
+  width: min(27rem, calc(100vw - 2rem));
+  color: var(--ink);
+  background: #141c2c;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.5rem;
+}
+dialog::backdrop { background: rgba(5, 8, 14, 0.7); backdrop-filter: blur(4px); }
+dialog form { display: grid; gap: 1rem; }
+dialog label { display: grid; gap: 0.35rem; font-size: 0.85rem; color: var(--ink-soft); }
+dialog input { width: 100%; padding: 0.6rem 0.8rem; color: var(--ink); }
+.auth-head { display: flex; justify-content: space-between; align-items: center; }
+.auth-head h2 { font-size: 1.5rem; }
+#register-fields { border: 0; margin: 0; padding: 0; display: grid; gap: 1rem; }
+#register-fields[hidden] { display: none; }
+#register-fields p { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
+.genre-picker { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.genre-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
+.genre-picker span { display: block; cursor: pointer; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.75rem; }
+.genre-picker input:checked + span { background: var(--accent); border-color: var(--accent); color: #111; }
+.genre-picker input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.auth-error { margin: 0; color: var(--bad); font-size: 0.85rem; }
+.auth-error:empty { display: none; }
+.primary { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; padding: 0.6rem; }
+.link { background: none; border: 0; padding: 0; color: var(--ink-soft); text-decoration: underline; }
 
 /* --- Weather --- */
 .weather { display: grid; grid-template-columns: auto 1fr auto; gap: 1.25rem; align-items: center; }

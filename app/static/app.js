@@ -1,4 +1,5 @@
-// WeatherTales demo web. Plain JS, no build step: it only calls our own API (same origin).
+// WeatherTales web: places, weather, recommendations and system status.
+// Plain JS, no build step. Uses api.js (requests) and auth.js (session), loaded before it.
 
 const PLACES = [
   // The first three are refreshed by the weather ETL, so they should be cache hits
@@ -27,6 +28,7 @@ const SOURCES = {
   "open-meteo": "Temps (Open-Meteo)",
   "tmdb": "Pel·lícules (TMDB)",
   "open-library": "Llibres (Open Library)",
+  "nager-date": "Festius (Nager.Date)",
 };
 
 const CACHE_TEXT = {
@@ -48,17 +50,9 @@ function describeWeather(code) {
   return ["🌡️", `Codi ${code}`];
 }
 
-const state = { lat: null, lon: null, type: "all", genre: "", limit: 5, simulate: "", request: 0 };
-const $ = (id) => document.getElementById(id);
+const state = { lat: null, lon: null, type: "all", genre: "", limit: 5, request: 0 };
 
 // ---------- Helpers ----------
-
-/** Escape text from the API before putting it into HTML. */
-function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[c]);
-}
 
 /** Mongo may give datetimes without a time zone: they are UTC, so add the Z. */
 function parseDate(value) {
@@ -74,33 +68,6 @@ function ago(value) {
   if (minutes < 60) return `fa ${minutes} min`;
   const hours = Math.round(minutes / 60);
   return hours < 48 ? `fa ${hours} h` : `fa ${Math.round(hours / 24)} dies`;
-}
-
-/** fetch() that also writes every request in the "Peticions" panel. */
-async function api(method, url) {
-  const start = performance.now();
-  let response;
-  try {
-    response = await fetch(url, { method });
-  } catch (error) {
-    logRequest(method, url, "ERR", performance.now() - start);
-    throw error;
-  }
-  logRequest(method, url, response.status, performance.now() - start);
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok && response.status !== 503) {
-    throw new Error(body.detail ? JSON.stringify(body.detail) : `HTTP ${response.status}`);
-  }
-  return { status: response.status, body };
-}
-
-function logRequest(method, url, status, ms) {
-  const item = document.createElement("li");
-  const ok = typeof status === "number" && status < 400;
-  item.innerHTML = `<span class="m">${method}</span><span class="s ${ok ? "ok" : "bad"}">${status}</span>`
-    + `<span class="u" title="${esc(url)}">${esc(url)}</span><span>${Math.round(ms)} ms</span>`;
-  $("log").prepend(item);
-  while ($("log").children.length > 40) $("log").lastChild.remove();
 }
 
 // ---------- 1. Place ----------
@@ -148,16 +115,14 @@ function renderWeather(weather) {
     <div class="icon">${icon}</div>
     <div>
       <h2><span class="step">2</span> El temps</h2>
-      <div class="temp">${weather.simulated ? "Simulat" : Math.round(weather.temperature) + "°C"}</div>
+      <div class="temp">${Math.round(weather.temperature)}°C</div>
       <div class="desc">${text} · regió <code>${esc(weather.region_key)}</code></div>
       <div class="mood">Estat d'ànim: ${esc(MOODS[weather.mood] || weather.mood)}</div>
     </div>
-    <div class="meta">${weather.simulated ? `
-      <span class="badge simulated">temps simulat</span>
-      <span>no és el temps real: Open-Meteo no s'ha cridat</span>` : `
+    <div class="meta">
       <span class="badge ${esc(weather.cache)}">cache ${esc(weather.cache)}</span>
       <span>${CACHE_TEXT[weather.cache] || ""}</span>
-      <span>llegit ${ago(weather.fetched_at)} · TTL 30 min</span>`}
+      <span>llegit ${ago(weather.fetched_at)} · TTL 30 min</span>
     </div>`;
 }
 
@@ -194,14 +159,12 @@ async function loadRecommendations() {
   if (state.lat === null) return;
   const params = new URLSearchParams({ lat: state.lat, lon: state.lon, type: state.type, limit: state.limit });
   if (state.genre) params.set("genre", state.genre);
-  if (state.simulate) params.set("weather_code", state.simulate);
   $("recs").innerHTML = `<p class="empty">Carregant…</p>`;
   // Only the newest request may paint: a slow answer for an old place must not overwrite a newer one
   const request = ++state.request;
   try {
-    const { status, body } = await api("GET", `/recommendations?${params}`);
+    const { body } = await api("GET", `/recommendations?${params}`);
     if (request !== state.request) return;
-    if (status === 503) throw new Error(body.detail);
     renderWeather(body.weather);
     $("weights").textContent = "score = " + Object.entries(body.weights)
       .map(([factor, w]) => `${w.toFixed(2)}·${factor}`).join(" + ");
@@ -229,12 +192,6 @@ function setupFilters() {
   });
   $("genre").addEventListener("change", () => { state.genre = $("genre").value; loadRecommendations(); });
   $("limit").addEventListener("change", () => { state.limit = Number($("limit").value); loadRecommendations(); });
-  // Demo only: force a weather so every mood can be shown, whatever the real sky is
-  $("simulate").addEventListener("change", () => {
-    state.simulate = $("simulate").value;
-    $("simulate").parentElement.classList.toggle("on", state.simulate !== "");
-    loadRecommendations();
-  });
 }
 
 // ---------- 4. Under the hood ----------
@@ -271,7 +228,7 @@ function renderHealth(health) {
           ${info.last_error ? renderRun("últim error", info.last_error) : ""}
         </dl>
         ${run?.runId ? `<div class="run-id">HTTP ${run.status} · run_id ${esc(run.runId)}</div>` : ""}
-        <div><button data-source="${esc(source)}" ${run ? "disabled" : ""}>▶ Executa ara</button></div>
+        ${isAdmin() ? `<div><button data-source="${esc(source)}" ${run ? "disabled" : ""}>▶ Executa ara</button></div>` : ""}
       </div>`;
   }).join("");
 }
@@ -325,8 +282,20 @@ $("sources").addEventListener("click", (event) => {
 
 // ---------- Start ----------
 
-renderPlaces();
-setupFilters();
-loadHealth();
-setInterval(loadHealth, 30000);
-choosePlace(PLACES[0].lat, PLACES[0].lon, document.querySelector("#places button"));
+/** Everything that depends on who is logged in. */
+function reloadData() {
+  loadRecommendations();
+  loadHealth();
+}
+
+async function start() {
+  renderPlaces();
+  setupFilters();
+  setupAuth();
+  await loadUser(); // first, so the first recommendations already know who we are
+  loadHealth();
+  setInterval(loadHealth, 30000);
+  choosePlace(PLACES[0].lat, PLACES[0].lon, document.querySelector("#places button"));
+}
+
+start();

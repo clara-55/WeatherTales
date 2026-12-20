@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.auth.router import router as auth_router
 from app.db.mongo import client, create_indexes
@@ -17,6 +20,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import CORS_ORIGINS
 from app.me.router import router as me_router
 from app.analytics.router import router as analytics_router
+
+STATIC_DIR = Path(__file__).parent / "static"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -49,3 +55,10 @@ app.add_middleware(
 app.include_router(me_router)
 app.include_router(analytics_router)
 
+# The web: plain HTML/JS served by the API itself, so it calls the API on the same origin (no CORS)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def index():
+    return FileResponse(STATIC_DIR / "index.html")
