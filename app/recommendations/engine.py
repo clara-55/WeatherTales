@@ -39,6 +39,9 @@ OPENLIBRARY_COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
 # Field that measures popularity in each catalogue
 POPULARITY_FIELD = {"movie": "popularity", "book": "edition_count"}
 
+# TMDB's popularity ignores the votes: a movie nobody has rated yet can be near the top
+MIN_VOTES = 50
+
 
 def active_factors(taste: dict[str, float] | None, holiday: dict | None = None) -> list[str]:
     """Factors we can compute for this request."""
@@ -94,6 +97,11 @@ def taste_score(item_genres: list[str], taste: dict[str, float]) -> float:
 def item_id(item: dict, kind: str) -> str:
     """Id as text, the way user_feedback stores it (TMDB ids are numbers in our catalogue)."""
     return str(item["ol_key"] if kind == "book" else item["tmdb_id"])
+
+
+def has_enough_votes(item: dict, kind: str) -> bool:
+    """Whether enough people have rated a movie to recommend it. Books have no votes, so they always pass."""
+    return kind != "movie" or item.get("vote_count", 0) >= MIN_VOTES
 
 
 def rank(items: list[dict], kind: str, mood: str, limit: int, asked_genre: str | None = None,

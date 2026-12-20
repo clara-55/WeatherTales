@@ -14,7 +14,7 @@ CHRISTMAS = {"name": "Christmas Day", "local_name": "Navidad", "date": NOW}
 def catalogue(*kinds):
     books = [{"ol_key": f"/works/{n}", "title": f"Book {n}", "genres": ["romantic"],
               "themes": ["nadal"] if n % 2 else [], "edition_count": n} for n in range(30)]
-    movies = [{"tmdb_id": n, "title": f"Movie {n}", "genres": ["drama"], "popularity": n}
+    movies = [{"tmdb_id": n, "title": f"Movie {n}", "genres": ["drama"], "popularity": n, "vote_count": 100}
               for n in range(30)]
     every = {
         "book": {"source": "open-library", "items": books, "updated_at": NOW},
@@ -29,6 +29,16 @@ def test_cut_answer_equals_the_live_one():
         for limit in (1, 5, PRECALC_LIMIT):
             live = recommend(WEATHER, CHRISTMAS, catalogue(*kinds), limit)
             assert cut_answer(stored, WEATHER, kinds, limit) == live
+
+
+def test_movies_with_few_votes_are_left_out():
+    data = catalogue("movie")
+    data["movie"]["items"] = [
+        {"tmdb_id": 1, "title": "Unknown", "genres": ["drama"], "popularity": 900, "vote_count": 1},
+        {"tmdb_id": 2, "title": "Known", "genres": ["drama"], "popularity": 10, "vote_count": 50},
+    ]
+    movies = recommend(WEATHER, None, data, 5)["movies"]
+    assert [movie["title"] for movie in movies] == ["Known"]
 
 
 def test_map_is_computed_even_when_the_etl_fails(monkeypatch):
