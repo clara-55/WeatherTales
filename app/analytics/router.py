@@ -27,6 +27,15 @@ async def analytics_map(
         .limit(limit)
         .to_list(None)
     )
+    # City, holiday and best book and movie: computed in the background after each ETL
+    precalc = {
+        doc["region_key"]: doc
+        for doc in await db.recommendations_precalc.find(
+            {"region_key": {"$in": [doc["region_key"] for doc in docs]}},
+            {"_id": 0, "region_key": 1, "city": 1, "country": 1, "lat": 1, "lon": 1, "computed_at": 1,
+             "answer.holiday": 1, "answer.books": {"$slice": 1}, "answer.movies": {"$slice": 1}},
+        ).to_list(None)
+    }
     movie_count = await db.movies.count_documents({})
     book_count = await db.books.count_documents({})
 
@@ -34,9 +43,20 @@ async def analytics_map(
     for doc in docs:
         code = doc.get("weather_code", 0)
         mood = mood_for_weather(code)
+        # Cells outside our list of cities (asked by some user) have no precomputed data
+        city = precalc.get(doc.get("region_key"), {})
+        answer = city.get("answer", {})
         regions.append(
             {
                 "region_key": doc.get("region_key"),
+                "city": city.get("city"),
+                "country": city.get("country"),
+                "lat": city.get("lat"),
+                "lon": city.get("lon"),
+                "holiday": answer.get("holiday"),
+                "book": next(iter(answer.get("books", [])), None),
+                "movie": next(iter(answer.get("movies", [])), None),
+                "computed_at": city.get("computed_at"),
                 "temperature": doc.get("temperature"),
                 "weather_code": code,
                 "mood": mood,

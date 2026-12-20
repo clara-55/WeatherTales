@@ -2,13 +2,15 @@ from pymongo import AsyncMongoClient
 
 from app.core.config import MONGO_DB, MONGO_URI
 
-client = AsyncMongoClient(MONGO_URI, tz_aware=True)
+# If no node answers in 10 s (30 by default), fail: enough for a replica set to choose a new primary
+client = AsyncMongoClient(MONGO_URI, tz_aware=True, serverSelectionTimeoutMS=10_000)
 db = client[MONGO_DB]
 
 
 async def create_indexes():
     await db.users.create_index("email", unique=True)
     await db.weather_cache.create_index("region_key", unique=True)
+    await db.recommendations_precalc.create_index("region_key", unique=True)
     await db.movies.create_index("tmdb_id", unique=True)
     await db.books.create_index("ol_key", unique=True)
     # /recommendations filters the catalogues by genre
