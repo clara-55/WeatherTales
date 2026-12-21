@@ -81,16 +81,23 @@ At startup the scheduler loads the weather (Open-Meteo, 41 cities) and the holid
 
 5. **Create the first admin:**
 
-There is no admin by default and no endpoint can create the first one, on purpose: `POST /auth/register` always creates a `user`. Register normally (from the web or `POST /auth/register`) and then change your role in MongoDB:
+There is no admin by default and no endpoint can create the first one, on purpose: `POST /auth/register` always creates a `user`. So the first admin is made by hand in the database:
 
-```bash
-# Local MongoDB (profile "local")
-docker compose exec mongo mongosh weathertales --eval 'db.users.updateOne({email: "you@example.com"}, {$set: {role: "admin"}})'
-```
+1. Register normally, from the web ("Crea un compte") or with `POST /auth/register`.
+2. Change your role to `admin` in MongoDB:
+   - **Local MongoDB** (profile `local`):
 
-With Atlas, make the same change in the Atlas web console (Data Explorer, collection `users`) or with `mongosh "<your MONGO_URI>"`. You do not need to log in again: the role is read from the database on every request. From then on, an admin can promote other users with `PUT /users/{id}/role`.
+     ```bash
+     docker compose exec mongo mongosh weathertales --eval 'db.users.updateOne({email: "you@example.com"}, {$set: {role: "admin"}})'
+     ```
 
-To load books and movies without waiting a day, call these as the admin (or use Swagger):
+     It should print `matchedCount: 1, modifiedCount: 1`. A `matchedCount: 0` means the email is wrong.
+   - **MongoDB Atlas:** in the Atlas web console open *Data Explorer*, database `weathertales`, collection `users`. Filter with `{ email: "you@example.com" }`, edit the document, change `role` from `"user"` to `"admin"` and save. You can also run the same `updateOne` with `mongosh "<your MONGO_URI>"`.
+3. Reload the web. The **Administració** link appears in the menu and opens the admin page (`#admin`). The API reads the role from the database on every request, so your current tokens already work as admin.
+
+From then on there is no need to touch the database: an admin can make other users admins from the role menu of the admin page, or with `PUT /users/{id}/role`. An admin cannot take the admin role from themself (`400`).
+
+To load books and movies without waiting a day, press **Executa ara** next to Open Library and TMDB on the admin page, or call these as the admin (or use Swagger):
 
 ```bash
 curl -X POST http://localhost:8000/etl/open-library/run -H "Authorization: Bearer <ACCESS_TOKEN>"
