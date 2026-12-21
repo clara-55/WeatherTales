@@ -300,6 +300,32 @@ input { border-radius: 10px; background: var(--paper); }
 .library .sub { display: block; }
 .library button { font-size: 0.8rem; padding: 0.3rem 0.8rem; }
 
+/* --- Admin --- */
+.sources { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 2rem; }
+.source { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; padding: 0.9rem 0; border-bottom: 1px solid var(--line); }
+.source strong { font: 600 1.15rem var(--serif); margin-right: 0.5rem; }
+.source .state { display: inline-block; vertical-align: 0.15em; }
+.source .hint { margin-top: 0.25rem; }
+.state { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; border-radius: 999px; padding: 0.1rem 0.55rem; border: 1px solid currentColor; color: var(--muted); }
+.state-ok { color: var(--ok); }
+.state-degraded, .state-stale { color: #a86b00; }
+.state-down { color: var(--bad); }
+.error-text { color: var(--bad); }
+.table-wrap { overflow-x: auto; display: grid; gap: 0.5rem; align-content: start; }
+.table-wrap h3 { margin: 0.5rem 0 0; font: 600 1rem var(--serif); }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.admin-table th { text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 0.4rem 0.6rem 0.4rem 0; border-bottom: 1px solid var(--ink); }
+.admin-table td { padding: 0.6rem 0.6rem 0.6rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.admin-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-table td .hint { display: block; }
+.admin-table .you { color: var(--muted); font-size: 0.85rem; }
+.admin-table strong { font-weight: 600; }
+.admin-table code { font-size: 0.82rem; overflow-wrap: anywhere; }
+.admin-table td.num, .admin-table td.hint { white-space: nowrap; }
+.admin-table select, .admin-table button { font-size: 0.8rem; padding: 0.25rem 0.6rem; }
+.danger { color: var(--bad); }
+#users-more { justify-self: start; }
+
 /* --- Login and sign-up --- */
 dialog {
   width: min(27rem, calc(100vw - 2rem));

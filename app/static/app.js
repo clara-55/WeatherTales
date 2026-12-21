@@ -302,22 +302,29 @@ function setupFilters() {
 
 /** #perfil shows the profile; any other address shows today's page and scrolls to its section.
     askLogin: the user went to the profile without a session (not when the session has just ended). */
+// Pages of their own, apart from the home page: who may see each one, and what to load when it is shown
+const PAGES = {
+  "#perfil": { id: "profile", allowed: () => Boolean(user), load: () => loadProfile() },
+  "#admin": { id: "admin", allowed: isAdmin, load: () => loadAdmin() },
+};
+
 function showPage(askLogin = true) {
-  const wantsProfile = location.hash === "#perfil";
-  if (wantsProfile && !user) {
+  let page = PAGES[location.hash];
+  if (page && !page.allowed()) {
+    // Without login, ask for it; logged in without the right role, back home. The API refuses them anyway.
     history.replaceState(null, "", "#avui");
-    if (askLogin) openAuth("login");
+    if (askLogin && !user) openAuth("login");
+    page = null;
   }
-  const profile = wantsProfile && Boolean(user);
-  $("home").hidden = profile;
-  $("profile").hidden = !profile;
+  $("home").hidden = Boolean(page);
+  for (const other of Object.values(PAGES)) $(other.id).hidden = other !== page;
   for (const link of document.querySelectorAll(".nav a")) {
-    const current = profile ? link.hash === "#perfil" : link.hash === (location.hash || "#avui");
+    const current = page ? link.hash === location.hash : link.hash === (location.hash || "#avui");
     if (current) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  if (profile) {
-    loadProfile();
+  if (page) {
+    page.load();
     scrollTo({ top: 0 });
   } else if (location.hash) {
     document.querySelector(location.hash)?.scrollIntoView();
@@ -340,6 +347,7 @@ async function start() {
   setupAuth();
   setupFeedback();
   setupProfile();
+  setupAdmin();
   await loadUser(); // first, so the first recommendations already know who we are
   loadTastes();
   setupMap();

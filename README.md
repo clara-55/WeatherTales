@@ -8,7 +8,7 @@ Book and film recommendations based on the weather, local culture, public holida
 
 ## Overview
 
-**WeatherTales** is a distributed web application built for the **Distributed Computing — Project 2 (2026/27)** course at the University of Lleida. It integrates four public APIs into a MongoDB database through scheduled ETL pipelines and exposes a REST API (FastAPI) and a web app served by the same API: today's recommendations for a place, an interactive world map and a profile page. Admin tasks (ETL runs, usage stats, roles) are done through the API, for example from Swagger.
+**WeatherTales** is a distributed web application built for the **Distributed Computing — Project 2 (2026/27)** course at the University of Lleida. It integrates four public APIs into a MongoDB database through scheduled ETL pipelines and exposes a REST API (FastAPI) and a web app served by the same API: today's recommendations for a place, an interactive world map, a profile page and, only for admins, an admin page.
 
 ### Data Sources
 
@@ -23,7 +23,7 @@ Book and film recommendations based on the weather, local culture, public holida
 
 - **Context-Aware Recommendations:** Combines weather mood mapping (10 shared genres), upcoming holiday themes, log-scaled popularity, and the user's `taste_profile` (explicit preferences + feedback with Laplace smoothing).
 - **Automated Ingestion (DISL):** Background ETL jobs scheduled with APScheduler, idempotent upserts into MongoDB, execution history logging (`etl_runs`), and precalculated recommendations for 41 cities.
-- **Web App:** Plain JavaScript (no build step) in a magazine style whose colours follow the weather mood of the chosen place (a storm turns the page into a "night edition"). Like, dislike, want-to-read and read buttons on every item, a world map with the mood and day/night of 41 cities, and a profile page to edit your data and genres, see your tastes and manage your list.
+- **Web App:** Plain JavaScript (no build step) in a magazine style whose colours follow the weather mood of the chosen place (a storm turns the page into a "night edition"). Like, dislike, want-to-read and read buttons on every item, a world map with the mood and day/night of 41 cities, a profile page to edit your data and genres, see your tastes and manage your list, and an admin page (`#admin`, only shown to admins) with the state of each data source and a button to run its ETL, the users with their roles, and the API usage stats.
 - **Analytics Endpoints:** 5 endpoints under `/analytics/*` with UTC date validation, pagination, and explicit `incomplete_data` / `missing_sources` flags.
 - **Security & Auth:** JWT authentication (short-lived access tokens + rotating single-use refresh tokens in MongoDB), salted Argon2 password hashing, indistinguishable login responses against timing attacks, RBAC (`user` / `admin`), restricted CORS, and a unified JSON error format.
 - **Resilience & Observability:** Explicit HTTP timeouts, exponential backoff retries (timeouts, 429, 5xx), stale cache fallback, `/health` check, structured JSON logging with `X-Request-ID`, and per-endpoint / per-user usage stats (`request_stats`, `user_request_stats`).
