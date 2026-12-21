@@ -106,7 +106,7 @@ async function loadInsights() {
 
 // ---------- Your list ----------
 
-/** Where to see an item we have no title for: its page in Open Library or TMDB. */
+/** Where to see an item that is no longer in our catalogue: its page in Open Library or TMDB. */
 function sourceLink({ item_type, item_id }) {
   return item_type === "book"
     ? `https://openlibrary.org${item_id}`
@@ -115,18 +115,18 @@ function sourceLink({ item_type, item_id }) {
 
 function renderLibraryItem(entry) {
   const kind = entry.item_type === "book" ? "Llibre" : "Pel·lícula";
-  // The API only keeps the id: the title comes from what this browser saw when you marked it (feedback.js)
-  const seen = rememberedItem(`${entry.item_type}:${entry.item_id}`);
+  // work: title, cover and authors or year from our catalogue (same fields as a recommendation), or null
+  const { work } = entry;
   const added = parseDate(entry.created_at).toLocaleDateString("ca", { day: "numeric", month: "long" });
   const genres = entry.genres.map((g) => GENRES[g] || g).join(", ");
-  const title = seen
-    ? `<strong>${esc(seen.title)}</strong>`
+  const title = work
+    ? `<strong>${esc(work.title)}</strong>`
     : `<strong>${kind}</strong> <a href="${esc(sourceLink(entry))}" target="_blank" rel="noopener">veure-ho ↗</a>`;
-  const cover = seen?.image ? `<img src="${esc(seen.image)}" alt="">` : (entry.item_type === "book" ? "📖" : "🎬");
+  const cover = work?.image ? `<img src="${esc(work.image)}" alt="">` : (entry.item_type === "book" ? "📖" : "🎬");
   return `
     <li>
       <div class="pick-cover">${cover}</div>
-      <div>${title}<span class="sub">${esc([kind, seen?.sub, genres, `afegit el ${added}`].filter(Boolean).join(" · "))}</span></div>
+      <div>${title}<span class="sub">${esc([kind, work && subtitle(work), genres, `afegit el ${added}`].filter(Boolean).join(" · "))}</span></div>
       <button data-remove="${esc(entry.id)}">Treu</button>
     </li>`;
 }

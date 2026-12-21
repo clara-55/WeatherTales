@@ -142,6 +142,25 @@ fons que canvia segons el temps com a la primera versió.
   (portada amb diferents temps, botons, perfil, canviar gèneres, treure de la llista i mòbil).
 - **Commit:** 419ec0b
 
+### 8. Títols a la llista del perfil i gustos al dia (21/12/2026, model Claude Opus 5.5)
+
+> Fes-ho tu
+
+Resposta a la proposta de la IA: que `/me/library` retorni el títol de cada obra des del catàleg, i que `/me/insights`
+calculi els gustos a cada petició. Tots dos canvis són a `app/me/router.py`, de la Clara.
+
+- **Resultat:**
+  - `app/me/router.py`: `/me/library` busca les obres marcades a `books` i `movies` (una consulta per tipus) i afegeix
+    `work` a cada element, amb els mateixos camps que una recomanació, o `null` si l'obra ja no és al catàleg.
+    `/me/insights` calcula el `taste_profile` amb els gèneres actuals en lloc de llegir el desat.
+  - `app/static/profile.js` i `feedback.js`: la llista fa servir el títol, la portada i l'autor o l'any que dona l'API,
+    i s'ha tret la memòria de títols del navegador. Si l'obra ja no és al catàleg, surt l'enllaç a Open Library o TMDB.
+  - `tests/test_me.py` (nou): títols de la llista (també amb l'id de TMDB, que és número al catàleg i text al
+    feedback) i gustos que segueixen els gèneres acabats de triar.
+- **Comprovat per la IA:** tests del repo, crides a l'API i la pàgina del perfil en un navegador automatitzat contra una
+  base de dades temporal.
+- **Commit:** 98e74e9
+
 <!-- Plantilla per a cada prompt nou:
 
 ### N. Títol (data, model)
