@@ -7,109 +7,153 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛅</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-mood="none">
-  <div class="sky" aria-hidden="true"></div>
+  <div class="page">
+    <header class="masthead">
+      <a class="brand" href="#avui">WeatherTales</a>
+      <nav class="nav" aria-label="Seccions">
+        <a href="#avui">Avui</a>
+        <a href="#mapa">Mapa</a>
+        <a href="#perfil" id="nav-profile" hidden>El meu perfil</a>
+        <span id="today" class="today"></span>
+        <div class="account" id="account"></div>
+      </nav>
+    </header>
 
-  <header class="top">
-    <div>
-      <h1>Weather<span>Tales</span></h1>
-      <p class="tagline">Llibres i pel·lícules triats pel temps que fa on ets.</p>
-    </div>
-    <div class="top-right">
-      <div class="account" id="account"></div>
-      <a class="docs-link" href="/docs" target="_blank">API · Swagger ↗</a>
-    </div>
-  </header>
+    <!-- Today's paper: the weather where you are and what it brings -->
+    <main id="home">
+      <section class="cover-band" id="weather" aria-live="polite">
+        <p class="kicker">Carregant el temps…</p>
+      </section>
 
-  <main class="layout">
-    <!-- 1. Where: the map -->
-    <section class="panel map-panel">
-      <div class="map-head">
-        <h2><span class="step">1</span> On ets?</h2>
-        <div class="map-tools" id="map-tools">
-          <button data-view="world">Món</button>
-          <button data-view="europe">Europa</button>
-          <button data-view="iberia">Península</button>
-          <button data-zoom="0.6" aria-label="Apropa">+</button>
-          <button data-zoom="1.7" aria-label="Allunya">−</button>
+      <div class="toolbar" id="avui">
+        <div class="segmented" id="type">
+          <button data-value="all" class="on">Tot</button>
+          <button data-value="book">Llibres</button>
+          <button data-value="movie">Pel·lícules</button>
         </div>
-      </div>
-      <div class="map-box">
-        <svg id="map" role="group" aria-label="Mapa del món amb el temps de cada ciutat">
-          <use class="land" href="/static/world.svg#land"/>
-          <use class="borders" href="/static/world.svg#borders"/>
-          <path id="night"/>
-          <g id="cities"></g>
-          <g id="pin"><g class="pin"><circle r="16"/></g></g>
-        </svg>
-        <p id="map-status" class="map-status" role="status">Carregant el mapa…</p>
-        <aside id="city-card" class="city-card" aria-live="polite" hidden></aside>
-      </div>
-      <div class="map-foot">
-        <div class="legend" id="legend"></div>
-        <form id="coords" class="coords">
-          <select id="city-select" aria-label="Ciutat"></select>
-          <label>lat <input id="lat" type="number" step="any" min="-90" max="90" required></label>
-          <label>lon <input id="lon" type="number" step="any" min="-180" max="180" required></label>
-          <button type="button" id="geo" class="ghost">📍 La meva ubicació</button>
-        </form>
-      </div>
-    </section>
-
-    <section class="main-col">
-      <!-- 2. Weather -->
-      <div class="panel weather" id="weather">
-        <p class="placeholder">Tria un lloc per veure-hi el temps.</p>
+        <label class="field">Gènere
+          <select id="genre"><option value="">Qualsevol</option></select>
+        </label>
+        <label class="field">Quantes
+          <select id="limit">
+            <option value="3">3</option>
+            <option value="5" selected>5</option>
+            <option value="10">10</option>
+          </select>
+        </label>
       </div>
 
-      <!-- 3. Recommendations -->
-      <div class="panel" id="recs-panel">
-        <div class="recs-head">
-          <h2><span class="step">3</span> Recomanacions</h2>
-          <div class="filters">
-            <div class="segmented" id="type">
-              <button data-value="all" class="on">Tot</button>
-              <button data-value="book">Llibres</button>
-              <button data-value="movie">Pel·lícules</button>
-            </div>
-            <select id="genre" aria-label="Gènere">
-              <option value="">Qualsevol gènere</option>
-            </select>
-            <select id="limit" aria-label="Quantitat">
-              <option value="3">3</option>
-              <option value="5" selected>5</option>
-              <option value="10">10</option>
-            </select>
-          </div>
-        </div>
-        <div id="weights" class="weights"></div>
+      <section id="recs-panel" class="recs">
         <ul id="notes" class="notes"></ul>
         <div id="recs"></div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 4. Under the hood -->
-    <aside class="side-col">
-      <div class="panel system">
-        <div class="system-head">
-          <h2><span class="step">4</span> Sota el capó</h2>
-          <span id="overall" class="badge">…</span>
+      <!-- The map: where you are, and the weather of every city -->
+      <section class="map-section" id="mapa">
+        <div class="section-head">
+          <h2>El temps a les ciutats</h2>
+          <div class="map-tools" id="map-tools">
+            <button data-view="world">Món</button>
+            <button data-view="europe">Europa</button>
+            <button data-view="iberia">Península</button>
+            <button data-zoom="0.6" aria-label="Apropa">+</button>
+            <button data-zoom="1.7" aria-label="Allunya">−</button>
+          </div>
         </div>
-        <div id="db" class="db-row"></div>
-        <div id="sources"></div>
-        <p class="hint">El scheduler (APScheduler) executa cada ETL sol. Un administrador també el pot llançar a mà:
-          l'API respon <code>202</code> amb un <code>run_id</code> i la feina continua en segon pla.</p>
+        <div class="map-box">
+          <svg id="map" role="group" aria-label="Mapa del món amb el temps de cada ciutat">
+            <use class="land" href="/static/world.svg#land"/>
+            <use class="borders" href="/static/world.svg#borders"/>
+            <path id="night"/>
+            <g id="cities"></g>
+            <g id="pin"><g class="pin"><circle r="16"/></g></g>
+          </svg>
+          <p id="map-status" class="map-status" role="status">Carregant el mapa…</p>
+          <aside id="city-card" class="city-card" aria-live="polite" hidden></aside>
+        </div>
+        <p class="caption">La zona ombrejada és on ja és de nit. Arrossega per moure el mapa; doble clic o Ctrl + roda per apropar.</p>
+        <div class="map-foot">
+          <div class="legend" id="legend"></div>
+          <form id="coords" class="coords">
+            <select id="city-select" aria-label="Ciutat"></select>
+            <label>lat <input id="lat" type="number" step="any" min="-90" max="90" required></label>
+            <label>lon <input id="lon" type="number" step="any" min="-180" max="180" required></label>
+            <button type="button" id="geo">La meva ubicació</button>
+          </form>
+        </div>
+      </section>
+
+      <footer class="colophon">
+        <div>
+          <h2>Com triem</h2>
+          <p id="weights" class="weights"></p>
+        </div>
+        <div id="tastes" hidden>
+          <h2>Els teus gustos</h2>
+          <p id="tastes-summary" class="hint"></p>
+          <div id="taste-bars" class="taste-bars"></div>
+          <p><a href="#perfil">Veure el meu perfil →</a></p>
+        </div>
+      </footer>
+    </main>
+
+    <!-- The profile: your data, your tastes and your list -->
+    <main id="profile" hidden>
+      <section class="profile-head">
+        <p class="kicker">El meu perfil</p>
+        <h1 id="profile-name"></h1>
+        <p id="profile-since" class="lede"></p>
+      </section>
+
+      <div class="profile-grid">
+        <section class="profile-block">
+          <h2>Les meves dades</h2>
+          <form id="profile-form" class="stack">
+            <label>Nom <input id="profile-input-name" minlength="2" maxlength="50" required></label>
+            <label>Correu <input id="profile-input-email" type="email" required></label>
+            <fieldset class="stack">
+              <legend>Gèneres preferits: entre 3 i 5, o cap</legend>
+              <div id="profile-genres" class="genre-picker"></div>
+            </fieldset>
+            <p id="profile-message" class="message" role="status"></p>
+            <button class="primary">Desa els canvis</button>
+          </form>
+          <form id="password-form" class="stack">
+            <h3>Canvia la contrasenya</h3>
+            <label>Nova contrasenya <input id="new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+            <p id="password-message" class="message" role="status"></p>
+            <button>Canvia-la</button>
+          </form>
+        </section>
+
+        <section class="profile-block">
+          <h2>Els meus gustos</h2>
+          <div id="profile-counts" class="counts"></div>
+          <p id="profile-summary" class="hint"></p>
+          <div id="profile-bars" class="taste-bars"></div>
+        </section>
       </div>
 
-      <div class="panel log">
-        <h2>Peticions a l'API</h2>
-        <ol id="log"></ol>
-      </div>
-    </aside>
-  </main>
+      <section class="profile-block">
+        <div class="section-head">
+          <h2>La meva llista</h2>
+          <div class="segmented" id="library-status">
+            <button data-value="want_to_read" class="on">Vull llegir o veure</button>
+            <button data-value="read">Ja llegit o vist</button>
+          </div>
+        </div>
+        <ul id="library" class="library"></ul>
+      </section>
+    </main>
+
+    <p class="docs-link"><a href="/docs" target="_blank">API · Swagger ↗</a></p>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <dialog id="auth" aria-labelledby="auth-title">
     <form id="auth-form">
@@ -133,6 +177,8 @@
   <script src="/static/api.js"></script>
   <script src="/static/auth.js"></script>
   <script src="/static/map.js"></script>
+  <script src="/static/feedback.js"></script>
+  <script src="/static/profile.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

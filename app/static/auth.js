@@ -20,10 +20,11 @@ async function loadUser() {
 }
 
 function renderAccount() {
+  $("nav-profile").hidden = !user;
   $("account").innerHTML = user
-    ? `<span>Hola, <b>${esc(user.name)}</b></span>
+    ? `<a href="#perfil">Hola, <b>${esc(user.name)}</b></a>
        ${isAdmin() ? `<span class="badge">admin</span>` : ""}
-       <button id="logout" class="ghost">Surt</button>`
+       <button id="logout">Surt</button>`
     : `<button id="open-login">Entra</button>
        <button id="open-register" class="ghost">Crea un compte</button>`;
 }
@@ -105,7 +106,8 @@ function setupAuth() {
   document.addEventListener("session-ended", () => {
     user = null;
     renderAccount();
-    loadHealth(); // hides the admin buttons
+    loadTastes(); // hides the panel
+    showPage(false); // out of the profile
   });
   // Another tab logged in or out: start again with the new session
   window.addEventListener("storage", (event) => {

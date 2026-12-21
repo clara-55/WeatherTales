@@ -1,4 +1,4 @@
-// Talks to our own API (same origin): session tokens, fetch and the "Peticions" panel.
+// Talks to our own API (same origin): session tokens and fetch.
 
 const TOKENS_KEY = "weathertales.tokens";
 
@@ -59,18 +59,14 @@ async function askNewTokens() {
 
 // ---------- Requests ----------
 
-/** One fetch(), written in the "Peticions" panel. */
+/** One fetch(). */
 async function send(method, url, data, tokens) {
   const headers = {};
   if (data) headers["Content-Type"] = "application/json";
   if (tokens) headers.Authorization = `Bearer ${tokens.access_token}`;
-  const start = performance.now();
   try {
-    const response = await fetch(url, { method, headers, body: data && JSON.stringify(data) });
-    logRequest(method, url, response.status, performance.now() - start);
-    return response;
+    return await fetch(url, { method, headers, body: data && JSON.stringify(data) });
   } catch {
-    logRequest(method, url, "ERR", performance.now() - start);
     throw new Error("No hi ha connexió amb l'API");
   }
 }
@@ -86,8 +82,7 @@ async function api(method, url, data) {
     response = await send(method, url, data, readTokens());
   }
   const body = await response.json().catch(() => ({}));
-  // /health answers 503 with a normal body (no "error") when the database is down
-  if (!response.ok && (body.error || response.status !== 503)) {
+  if (!response.ok) {
     throw new Error(errorText(response.status, body));
   }
   return { status: response.status, body };
@@ -98,13 +93,4 @@ function errorText(status, { error }) {
   if (!error) return `HTTP ${status}`;
   const details = (error.details || []).map((d) => d.message.replace("Value error, ", ""));
   return [error.message, ...details].join(" · ");
-}
-
-function logRequest(method, url, status, ms) {
-  const item = document.createElement("li");
-  const ok = typeof status === "number" && status < 400;
-  item.innerHTML = `<span class="m">${method}</span><span class="s ${ok ? "ok" : "bad"}">${status}</span>`
-    + `<span class="u" title="${esc(url)}">${esc(url)}</span><span>${Math.round(ms)} ms</span>`;
-  $("log").prepend(item);
-  while ($("log").children.length > 40) $("log").lastChild.remove();
 }

@@ -11,6 +11,8 @@ from app.main import app
     ("/static/api.js", "javascript"),
     ("/static/auth.js", "javascript"),
     ("/static/map.js", "javascript"),
+    ("/static/feedback.js", "javascript"),
+    ("/static/profile.js", "javascript"),
     ("/static/app.js", "javascript"),
     ("/static/world.svg", "image/svg+xml"),
 ])

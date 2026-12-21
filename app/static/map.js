@@ -31,6 +31,7 @@ const aspect = () => $("map").clientWidth / $("map").clientHeight;
 
 /** Move the view, never further than the edges of the world. */
 function setView({ cx, cy, w }) {
+  if (!$("map").clientWidth) return; // the page with the map is hidden (profile): nothing to fit yet
   const world = VIEWS.world;
   const widest = Math.max(world.w, world.h * aspect());
   w = Math.max(MIN_WIDTH, Math.min(widest, w));
@@ -199,7 +200,7 @@ function renderCityCard() {
     <div class="city-mood">${text} · ${esc(MOODS[city.mood] || city.mood)}</div>
     ${holiday ? `<div class="city-holiday">${holiday}</div>` : ""}
     ${renderPick("book", city.book)}${renderPick("movie", city.movie)}
-    <button id="see-recs" class="primary">Veure recomanacions ↓</button>`;
+    <button id="see-recs" class="primary">Veure les recomanacions ↑</button>`;
 }
 
 /** Show on the map the place chosen anywhere in the web: a city, or a point with a pin. */
@@ -254,7 +255,7 @@ function setupMap() {
   });
   $("city-card").addEventListener("click", (event) => {
     if (event.target.id === "see-recs") {
-      $("recs-panel").scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
+      $("weather").scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
     }
   });
   $("map-tools").addEventListener("click", (event) => {

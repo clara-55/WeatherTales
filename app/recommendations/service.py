@@ -55,7 +55,7 @@ async def load_catalogue(kinds: list[str], genre: str | None = None) -> dict[str
 
 def recommend(weather: dict, holiday: dict | None, catalogue: dict[str, dict], limit: int,
               genre: str | None = None, taste: dict[str, float] | None = None,
-              marked: dict[tuple[str, str], set[str]] | None = None) -> dict:
+              marked: dict[tuple[str, str], dict[str, str]] | None = None) -> dict:
     """The whole answer of /recommendations. It only computes: everything is already loaded."""
     marked = marked or {}
     mood = mood_for_weather(weather["weather_code"])
@@ -64,9 +64,9 @@ def recommend(weather: dict, holiday: dict | None, catalogue: dict[str, dict], l
     results, notes = {}, []
     for kind, data in catalogue.items():
         items = [item for item in data["items"] if has_enough_votes(item, kind)]
-        read = marked.get((kind, "read"), set())
+        read = marked.get((kind, "read"), {})
         candidates = [item for item in items if item_id(item, kind) not in read]
-        wanted = marked.get((kind, "want_to_read"), set())
+        wanted = set(marked.get((kind, "want_to_read"), {}))
         # Rank everything once: the best ones, and apart the best ones about the holiday
         ranked = rank(candidates, kind, mood, len(candidates), genre, taste, wanted, holiday)
         results[f"{kind}s"] = ranked[:limit]
