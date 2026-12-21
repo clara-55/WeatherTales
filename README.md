@@ -151,7 +151,7 @@ curl http://localhost:8000/analytics/usage \
 
 ## Running Tests
 
-The repository includes **66 automated tests** (`pytest` + `pytest-asyncio`) using in-memory fakes and mocks—no network access or live MongoDB required. The test tools are not in `requirements.txt`, and the app needs `JWT_SECRET` to import (any value of 32 or more characters):
+The repository includes **67 automated tests** (`pytest` + `pytest-asyncio`) using in-memory fakes and mocks—no network access or live MongoDB required. The test tools are not in `requirements.txt`, and the app needs `JWT_SECRET` to import (any value of 32 or more characters):
 
 ```bash
 pip install -r requirements.txt pytest pytest-asyncio httpx
