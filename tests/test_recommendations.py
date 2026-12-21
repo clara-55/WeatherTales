@@ -1,9 +1,12 @@
+import asyncio
 import math
 
 import pytest
 
 from app.etl.books import clean_book, genres_from_subjects
 from app.recommendations.engine import active_weights, popularity_score, rank, taste_score, weather_fit
+from app.recommendations import router
+from app.recommendations.router import add_feedback, user_tastes
 
 
 def test_active_weights_share_the_missing_ones():
@@ -67,3 +70,30 @@ def test_rank_uses_the_tastes_of_the_user():
     assert [m["title"] for m in ranked] == ["Comedy", "Horror"]
     assert "t'agrada: comedia" in ranked[0]["why"]
     assert "és a la teva llista de pendents" in ranked[0]["why"]
+
+
+def test_add_feedback_says_what_the_user_marked_in_each_item():
+    # A book and a movie can share an id: the type tells them apart. TMDB ids are numbers, ours are text
+    answer = {"books": [{"type": "book", "id": "7"}], "movies": [{"type": "movie", "id": 7}, {"type": "movie", "id": 8}]}
+    marked = {("movie", "like"): {"7": "a"}, ("movie", "want_to_read"): {"7": "b"}, ("book", "read"): {"9": "c"}}
+    add_feedback(answer, marked)
+    assert answer["books"][0]["feedback"] == {}
+    assert [item["feedback"] for item in answer["movies"]] == [{"like": "a", "want_to_read": "b"}, {}]
+
+
+class FakeFeedback:
+    """db.user_feedback with no feedback at all."""
+    def find(self, query):
+        return self
+
+    async def to_list(self, length):
+        return []
+
+
+def test_user_tastes_follow_the_genres_just_chosen(monkeypatch):
+    # The saved taste_profile is from before: it must not hide the genres the user has just chosen in the profile
+    monkeypatch.setattr(router, "db", type("FakeDb", (), {"user_feedback": FakeFeedback()})())
+    user = {"_id": "u1", "preferences": {"genres": ["terror", "misteri", "drama"]}, "taste_profile": {"comedia": 1.0}}
+    taste, marked = asyncio.run(user_tastes(user))
+    assert marked == {}
+    assert taste["terror"] > taste["comedia"]

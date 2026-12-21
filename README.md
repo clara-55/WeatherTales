@@ -29,8 +29,6 @@ Book and film recommendations based on the weather, local culture, public holida
 
 ## Quick Start
 
-> **TODO (Agustí):** Verify the exact Docker Compose commands, local Mongo profile flag, and first-admin creation steps.
-
 1. **Clone the repository:**
 
 ```bash
@@ -46,21 +44,59 @@ Copy the template and fill in your credentials (never commit `.env`):
 cp .env.example .env
 ```
 
-Main variables: `MONGO_URI`, `JWT_SECRET`, `ACCESS_MINUTES`, `REFRESH_DAYS`, `CORS_ORIGINS`, and `TMDB_API_KEY`.
+Variables read by the app (`app/core/config.py`):
+
+| Variable | Required | Default | What it is |
+| :--- | :--- | :--- | :--- |
+| `JWT_SECRET` | Yes | — | Secret used to sign the JWT tokens. The app does not start without it. |
+| `MONGO_URI` | No | `mongodb://mongo:27017` with Docker Compose (the local container) | MongoDB connection string. Put your Atlas URI here to use Atlas. |
+| `MONGO_DB` | No | `weathertales` | Database name. |
+| `TMDB_TOKEN` | For movies | empty | TMDB **API Read Access Token** (sent as `Bearer`). Without it there are no movies; the other sources still work. |
+| `CORS_ORIGINS` | No | `http://localhost:3000,http://localhost:5173` | Allowed origins, comma separated. The web at `:8000` is served by the API itself and does not need it. |
+
+Token lifetimes are constants in `app/core/config.py`, not variables: access token 15 minutes, refresh token 7 days.
 
 3. **Start the application:**
+
+With **MongoDB Atlas** (`MONGO_URI` set in `.env`), only the API container starts:
 
 ```bash
 docker compose up --build
 ```
 
-*(If running without internet/Atlas, start with the local MongoDB profile configured in `docker-compose.yml`.)*
+Without Atlas, start also the **local MongoDB** container. It belongs to the `local` profile, so it only starts when you ask for it, and the default `MONGO_URI` already points to it (leave `MONGO_URI` out of `.env`):
+
+```bash
+docker compose --profile local up --build
+```
+
+At startup the scheduler loads the weather (Open-Meteo, 41 cities) and the holidays (Nager.Date) right away. Books (Open Library) and movies (TMDB) are refreshed once a day; to load them now, run their ETL as an admin (step 5).
 
 4. **Open the app and API docs:**
 
 - **Web App / Map:** `http://localhost:8000`
 - **Swagger UI (OpenAPI):** `http://localhost:8000/docs`
 - **ReDoc:** `http://localhost:8000/redoc`
+
+5. **Create the first admin:**
+
+There is no admin by default and no endpoint can create the first one, on purpose: `POST /auth/register` always creates a `user`. Register normally (from the web or `POST /auth/register`) and then change your role in MongoDB:
+
+```bash
+# Local MongoDB (profile "local")
+docker compose exec mongo mongosh weathertales --eval 'db.users.updateOne({email: "you@example.com"}, {$set: {role: "admin"}})'
+```
+
+With Atlas, make the same change in the Atlas web console (Data Explorer, collection `users`) or with `mongosh "<your MONGO_URI>"`. You do not need to log in again: the role is read from the database on every request. From then on, an admin can promote other users with `PUT /users/{id}/role`.
+
+To load books and movies without waiting a day, call these as the admin (or use Swagger):
+
+```bash
+curl -X POST http://localhost:8000/etl/open-library/run -H "Authorization: Bearer <ACCESS_TOKEN>"
+curl -X POST http://localhost:8000/etl/tmdb/run -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+Each call answers `202` with a `run_id` and the ETL runs in the background; `GET /etl/{source}/results` shows the summary of its last run and what it stored.
 
 ## Main API Endpoints
 
