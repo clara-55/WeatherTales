@@ -185,7 +185,7 @@ calculi els gustos a cada petició. Tots dos canvis són a `app/me/router.py`, d
 - **Comprovat per la IA:** tests del repo i el panell en un navegador automatitzat contra una base de dades temporal:
   com a admin (fonts, usuaris, ús, executar un ETL que falla, mòbil) i com a usuari normal (no veu l'enllaç, `#admin`
   el torna a la portada i l'API li respon 403).
-- **Commit:** pendent
+- **Commit:** f3f4770
 
 <!-- Plantilla per a cada prompt nou:
 
