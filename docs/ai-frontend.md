@@ -159,7 +159,7 @@ calculi els gustos a cada petició. Tots dos canvis són a `app/me/router.py`, d
     feedback) i gustos que segueixen els gèneres acabats de triar.
 - **Comprovat per la IA:** tests del repo, crides a l'API i la pàgina del perfil en un navegador automatitzat contra una
   base de dades temporal.
-- **Commit:** pendent
+- **Commit:** 98e74e9
 
 <!-- Plantilla per a cada prompt nou:
 
