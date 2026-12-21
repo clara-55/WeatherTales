@@ -24,20 +24,7 @@ function renderActions(item) {
     }).join("") + `</div>`;
 }
 
-// The API keeps only the id of what you mark. To show its title in your list (profile.js), this browser
-// remembers the title, cover and author of everything you mark here.
-const ITEMS_KEY = "weathertales.items";
-
-function rememberItem(item) {
-  const saved = JSON.parse(localStorage.getItem(ITEMS_KEY)) ?? {};
-  saved[itemKey(item)] = { title: item.title, image: item.image ?? null, sub: subtitle(item) };
-  localStorage.setItem(ITEMS_KEY, JSON.stringify(saved));
-}
-
-const rememberedItem = (key) => (JSON.parse(localStorage.getItem(ITEMS_KEY)) ?? {})[key];
-
 function saveFeedback(item, action) {
-  rememberItem(item);
   return api("POST", "/me/feedback", {
     item_id: String(item.id), item_type: item.type, action, genres: item.genres,
   });

@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 from app.auth.dependencies import get_current_user
 from app.core.genres import Genre
 from app.db.mongo import db
+from app.recommendations.engine import public_fields
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -63,14 +64,18 @@ def compute_taste_profile(explicit_genres: list[str], feedback_docs: list[dict])
     return profile
 
 
-async def recalculate_taste_profile(user: dict) -> dict[str, float]:
-    user_id = str(user["_id"])
-    explicit = [
+def chosen_genres(user: dict) -> list[str]:
+    """Genres the user picked at sign-up or in the profile."""
+    return [
         g.value if hasattr(g, "value") else g
         for g in user.get("preferences", {}).get("genres", [])
     ]
+
+
+async def recalculate_taste_profile(user: dict) -> dict[str, float]:
+    user_id = str(user["_id"])
     docs = await db.user_feedback.find({"user_id": user_id}).to_list(None)
-    profile = compute_taste_profile(explicit, docs)
+    profile = compute_taste_profile(chosen_genres(user), docs)
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"taste_profile": profile}})
     return profile
 
@@ -125,6 +130,24 @@ async def delete_feedback(feedback_id: str, user: dict = Depends(get_current_use
     await recalculate_taste_profile(user)
 
 
+async def catalogue_works(entries: list[dict]) -> dict[tuple[str, str], dict]:
+    """Title, cover, authors or year of each marked item, looked up in the catalogue.
+
+    Feedback only keeps the item id. One query per kind, not one per item. An item that is no longer in
+    the catalogue is left out. TMDB ids are numbers in the catalogue and text in user_feedback.
+    """
+    book_ids = [e["item_id"] for e in entries if e["item_type"] == "book"]
+    movie_ids = [int(e["item_id"]) for e in entries if e["item_type"] == "movie" and e["item_id"].isdigit()]
+    works = {}
+    if book_ids:
+        for doc in await db.books.find({"ol_key": {"$in": book_ids}}, {"_id": 0}).to_list(None):
+            works[("book", doc["ol_key"])] = public_fields(doc, "book")
+    if movie_ids:
+        for doc in await db.movies.find({"tmdb_id": {"$in": movie_ids}}, {"_id": 0}).to_list(None):
+            works[("movie", str(doc["tmdb_id"]))] = public_fields(doc, "movie")
+    return works
+
+
 @router.get("/library")
 async def get_library(
     status: str = Query(..., pattern="^(want_to_read|read)$"),
@@ -145,6 +168,9 @@ async def get_library(
         }
         for d in docs
     ]
+    works = await catalogue_works(items)
+    for item in items:
+        item["work"] = works.get((item["item_type"], item["item_id"]))  # None if it left the catalogue
     return {"status": status, "count": len(items), "items": items}
 
 
@@ -152,7 +178,9 @@ async def get_library(
 async def get_insights(user: dict = Depends(get_current_user)):
     user_id = str(user["_id"])
     docs = await db.user_feedback.find({"user_id": user_id}).to_list(None)
-    profile = user.get("taste_profile") or await recalculate_taste_profile(user)
+    # Computed now instead of reading the saved taste_profile, which only changes on each feedback:
+    # after a change of genres in the profile it would still show the old tastes
+    profile = compute_taste_profile(chosen_genres(user), docs)
 
     top_genres = sorted(profile.items(), key=lambda kv: kv[1], reverse=True)[:3]
     counts = {"like": 0, "dislike": 0, "read": 0, "want_to_read": 0}
