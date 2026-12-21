@@ -113,7 +113,7 @@ La IA va proposar dues opcions, la llibreria Leaflet o un SVG propi, i va recoma
     puntuacions de cada fila queden a la mateixa alçada.
 - **Comprovat per la IA:** tests del repo i recorregut en un navegador automatitzat contra una base de dades temporal
   (votar, canviar de vot, desfer, recarregar, error de l'API, teclat, sortir i mòbil).
-- **Commit:** pendent
+- **Commit:** 419ec0b
 
 ### 7. Estil de revista, fora l'ETL i pàgina de perfil (21/12/2026, model Claude Opus 5.5)
 
@@ -140,7 +140,7 @@ fons que canvia segons el temps com a la primera versió.
 - **Correccions:** la línia del festiu quedava a la columna de la dreta de la portada.
 - **Comprovat per la IA:** tests del repo i recorregut en un navegador automatitzat contra una base de dades temporal
   (portada amb diferents temps, botons, perfil, canviar gèneres, treure de la llista i mòbil).
-- **Commit:** pendent
+- **Commit:** 419ec0b
 
 <!-- Plantilla per a cada prompt nou:
 
