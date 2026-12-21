@@ -8,14 +8,14 @@ Book and film recommendations based on the weather, local culture, public holida
 
 ## Overview
 
-**WeatherTales** is a distributed web application built for the **Distributed Computing — Project 2 (2026/27)** course at the University of Lleida. It integrates four public APIs into a MongoDB database through scheduled ETL pipelines and exposes a REST API (FastAPI) alongside two web interfaces: a user dashboard (with an interactive world map) and an admin panel.
+**WeatherTales** is a distributed web application built for the **Distributed Computing — Project 2 (2026/27)** course at the University of Lleida. It integrates four public APIs into a MongoDB database through scheduled ETL pipelines and exposes a REST API (FastAPI) and a web app served by the same API: today's recommendations for a place, an interactive world map, a profile page and, only for admins, an admin page.
 
 ### Data Sources
 
 - **Weather:** [Open-Meteo](https://open-meteo.com/) — current conditions and weather codes.
 - **Public Holidays:** [Nager.Date](https://date.nager.at/) — national and regional holidays.
 - **Movies:** [TMDB](https://www.themoviedb.org/) — film catalogue and genres.
-- **Books:** [Open Library](https://openlibrary.org/) — book catalogue by subject.
+- **Books:** [Open Library](https://openlibrary.org/) — book catalogue, through its search API.
 
 > *This product uses the TMDB API but is not endorsed or certified by TMDB.*
 
@@ -23,6 +23,7 @@ Book and film recommendations based on the weather, local culture, public holida
 
 - **Context-Aware Recommendations:** Combines weather mood mapping (10 shared genres), upcoming holiday themes, log-scaled popularity, and the user's `taste_profile` (explicit preferences + feedback with Laplace smoothing).
 - **Automated Ingestion (DISL):** Background ETL jobs scheduled with APScheduler, idempotent upserts into MongoDB, execution history logging (`etl_runs`), and precalculated recommendations for 41 cities.
+- **Web App:** Plain JavaScript (no build step) in a magazine style whose colours follow the weather mood of the chosen place (a storm turns the page into a "night edition"). Like, dislike, want-to-read and read buttons on every item, a world map with the mood and day/night of 41 cities, a profile page to edit your data and genres, see your tastes and manage your list, and an admin page (`#admin`, only shown to admins) with the state of each data source and a button to run its ETL, the users with their roles, and the API usage stats.
 - **Analytics Endpoints:** 5 endpoints under `/analytics/*` with UTC date validation, pagination, and explicit `incomplete_data` / `missing_sources` flags.
 - **Security & Auth:** JWT authentication (short-lived access tokens + rotating single-use refresh tokens in MongoDB), salted Argon2 password hashing, indistinguishable login responses against timing attacks, RBAC (`user` / `admin`), restricted CORS, and a unified JSON error format.
 - **Resilience & Observability:** Explicit HTTP timeouts, exponential backoff retries (timeouts, 429, 5xx), stale cache fallback, `/health` check, structured JSON logging with `X-Request-ID`, and per-endpoint / per-user usage stats (`request_stats`, `user_request_stats`).
@@ -109,7 +110,12 @@ Each call answers `202` with a `run_id` and the ETL runs in the background; `GET
 | **Users** | `GET /users` | Admin | Paginated list of users (filterable by role) |
 | | `GET/PUT/DELETE /users/{id}` | Owner / Admin | View, edit, or soft-delete account |
 | | `PUT /users/{id}/role` | Admin | Update user role |
-| **Me** | `POST /me/feedback` | User | Save feedback and update `taste_profile` |
+| **Me** | `POST /me/feedback` | User | Like, dislike, want to read or read an item |
+| | `DELETE /me/feedback/{id}` | User | Take a feedback back |
+| | `GET /me/library` | User | Want-to-read or read list, with the title and cover of each item from the catalogue |
+| | `GET /me/insights` | User | Feedback counts and taste profile, computed with the current genres |
+| **Recommendations** | `GET /recommendations` | Public (login optional) | Books and movies for the weather of a point, with the reason for each one; with login, the user's tastes count and what they read is left out |
+| **Weather** | `GET /weather` | Public | Current weather and mood of the region of a point (cached) |
 | **Analytics** | `GET /analytics/map` | Public | Current weather + precalculated recommendations |
 | | `GET /analytics/genre-by-weather` | Public | Genre counts aggregated by mood (`weather_obs`) |
 | | `GET /analytics/holidays/upcoming` | Public | Upcoming holidays paired with themed works |
@@ -145,10 +151,11 @@ curl http://localhost:8000/analytics/usage \
 
 ## Running Tests
 
-The repository includes **53 automated tests** (`pytest` + `pytest-asyncio`) using in-memory fakes and mocks—no network access or live MongoDB required:
+The repository includes **66 automated tests** (`pytest` + `pytest-asyncio`) using in-memory fakes and mocks—no network access or live MongoDB required. The test tools are not in `requirements.txt`, and the app needs `JWT_SECRET` to import (any value of 32 or more characters):
 
 ```bash
-python -m pytest -v
+pip install -r requirements.txt pytest pytest-asyncio httpx
+JWT_SECRET=test-only-secret-for-pytest-runs-only python -m pytest -v
 ```
 
 Test coverage includes:
@@ -156,6 +163,8 @@ Test coverage includes:
 - Authentication (Argon2 hashing, JWT roundtrip, invalid/wrong token type rejection)
 - Analytics endpoints (UTC normalization, inverted ranges, `incomplete_data`, usage `avg_ms`)
 - Recommendation scoring, genre/mood mapping, holiday theming, and precalculation
+- User feedback: tastes that follow the genres just chosen, and the list with titles from the catalogue
+- Web app: the page and its static files are served
 - ETL router security (401/403) and pagination validation (422)
 - Resilience (stale cache fallback and 503 on database outage)
 

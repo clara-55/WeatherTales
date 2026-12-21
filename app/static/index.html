@@ -18,6 +18,7 @@
         <a href="#avui">Avui</a>
         <a href="#mapa">Mapa</a>
         <a href="#perfil" id="nav-profile" hidden>El meu perfil</a>
+        <a href="#admin" id="nav-admin" hidden>Administració</a>
         <span id="today" class="today"></span>
         <div class="account" id="account"></div>
       </nav>
@@ -150,6 +151,70 @@
       </section>
     </main>
 
+    <!-- Only for admins: data sources, users and API usage -->
+    <main id="admin" hidden>
+      <section class="profile-head">
+        <p class="kicker">Administració</p>
+        <h1>La sala de màquines</h1>
+        <div class="section-head">
+          <p class="lede"><span id="admin-database"></span> · <span id="admin-since"></span></p>
+          <button id="admin-refresh">Actualitza</button>
+        </div>
+      </section>
+
+      <section class="profile-block">
+        <h2>Fonts de dades</h2>
+        <p class="hint">Cada font té el seu ETL, que s'executa sol. "Executa ara" el llança a l'instant, en segon pla.</p>
+        <ul id="admin-sources" class="sources"></ul>
+      </section>
+
+      <section class="profile-block">
+        <div class="section-head">
+          <h2>Usuaris</h2>
+          <div class="segmented" id="users-role">
+            <button data-value="" class="on">Tots</button>
+            <button data-value="admin">Admins</button>
+            <button data-value="user">Usuaris</button>
+          </div>
+        </div>
+        <p id="users-message" class="message" role="status"></p>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Nom i correu</th><th>Rol</th><th>Alta</th><th></th></tr></thead>
+            <tbody id="admin-users"></tbody>
+          </table>
+        </div>
+        <button id="users-more" hidden>Carrega'n més</button>
+      </section>
+
+      <section class="profile-block">
+        <h2>Ús de l'API</h2>
+        <div class="table-wrap">
+          <h3>Endpoints més usats</h3>
+          <table class="admin-table">
+            <thead><tr><th>Endpoint</th><th class="num">Peticions</th><th class="num">Errors</th><th class="num">Mitjana</th><th>Última</th></tr></thead>
+            <tbody id="usage-endpoints"></tbody>
+          </table>
+        </div>
+        <div class="profile-grid">
+          <div class="table-wrap">
+            <h3>Usuaris més actius</h3>
+            <table class="admin-table">
+              <thead><tr><th>Usuari</th><th class="num">Peticions</th><th class="num">Errors</th><th class="num">Mitjana</th><th>Última</th></tr></thead>
+              <tbody id="usage-users"></tbody>
+            </table>
+          </div>
+          <div class="table-wrap">
+            <h3>Últimes execucions dels ETL</h3>
+            <table class="admin-table">
+              <thead><tr><th>Font</th><th class="num">Llegits</th><th class="num">Desats</th><th class="num">Errors</th><th>Quan</th></tr></thead>
+              <tbody id="usage-runs"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
     <p class="docs-link"><a href="/docs" target="_blank">API · Swagger ↗</a></p>
   </div>
 
@@ -179,6 +244,7 @@
   <script src="/static/map.js"></script>
   <script src="/static/feedback.js"></script>
   <script src="/static/profile.js"></script>
+  <script src="/static/admin.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -161,6 +161,32 @@ calculi els gustos a cada petició. Tots dos canvis són a `app/me/router.py`, d
   base de dades temporal.
 - **Commit:** 98e74e9
 
+### 9. Panell d'administració (21/12/2026, model Claude Opus 5.5)
+
+> una cosa que em pregunto, no podries fer l'admin panel? És molt complicat?
+
+> sí, però estarà a un panell que només sera visible i acessible per els admins
+
+- **Resultat:**
+  - `app/static/admin.js` (nou): pàgina `#admin`, "La sala de màquines", només per a administradors:
+    - **Fonts de dades:** l'estat de cada font i de la base de dades (`/health`), l'última execució bona i l'últim
+      error, i un botó "Executa ara" (`POST /etl/{source}/run`) que espera que l'ETL acabi i en diu el resultat.
+    - **Usuaris:** llista paginada amb filtre per rol (`GET /users`), canvi de rol (`PUT /users/{id}/role`) i baixa
+      amb confirmació (`DELETE /users/{id}`). A tu mateix no et pots treure l'admin ni donar-te de baixa.
+    - **Ús de l'API:** endpoints i usuaris amb més peticions, errors i temps mitjà, i les últimes execucions dels ETL
+      (`/analytics/usage`).
+  - `app/static/index.html`, `style.css`, `auth.js` i `app.js`: l'enllaç "Administració" només surt als admins, i
+    `#admin` porta a la portada qualsevol altre usuari. Amagar-ho és per comoditat: la protecció de veritat és que
+    l'API respon 401 o 403 a aquests endpoints si no ets admin.
+  - `tests/test_web.py`: es serveix `admin.js`.
+- **Correccions:** les targetes de les fonts quedaven estretes i la taula d'endpoints no hi cabia; ara la taula ocupa
+  tota l'amplada. L'espera de l'ETL va passar de 3 a 5 minuts: sense token, TMDB va trigar 3 minuts a fallar perquè
+  reintenta cada crida.
+- **Comprovat per la IA:** tests del repo i el panell en un navegador automatitzat contra una base de dades temporal:
+  com a admin (fonts, usuaris, ús, executar un ETL que falla, mòbil) i com a usuari normal (no veu l'enllaç, `#admin`
+  el torna a la portada i l'API li respon 403).
+- **Commit:** f3f4770
+
 <!-- Plantilla per a cada prompt nou:
 
 ### N. Títol (data, model)

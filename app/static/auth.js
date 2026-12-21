@@ -21,6 +21,7 @@ async function loadUser() {
 
 function renderAccount() {
   $("nav-profile").hidden = !user;
+  $("nav-admin").hidden = !isAdmin();
   $("account").innerHTML = user
     ? `<a href="#perfil">Hola, <b>${esc(user.name)}</b></a>
        ${isAdmin() ? `<span class="badge">admin</span>` : ""}
